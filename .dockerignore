@@ -1,0 +1,10 @@
+# build context is the monorepo root (see backend/docker-compose.yml)
+.git
+.vscode
+**/node_modules
+**/dist
+backend/.env
+backend/.venv
+backend/media
+backend/logs
+client_secret_*.json

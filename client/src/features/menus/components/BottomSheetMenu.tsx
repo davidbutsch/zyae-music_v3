@@ -26,9 +26,8 @@ export const BottomSheetMenu = (props: MenuElementProps) => {
       }}
       ref={sheetRef}
       open={isOpen}
-      onDismiss={() => {
-        setTimeout(onClose, 100);
-      }}
+      // close right away: delaying it froze the drag-to-close animation at the end
+      onDismiss={onClose}
       header={header}
     >
       {other.children}

@@ -10,7 +10,7 @@ import {
   lighten,
 } from "@mui/material";
 
-import { AccountControls } from "@/features/auth";
+import { AccountControls, signInWithGoogle } from "@/features/auth";
 import { Filters } from "@/features/search";
 import { colors } from "@/styles";
 import { useEffect } from "react";
@@ -129,10 +129,7 @@ const SearchBar = ({
               size="small"
               color="secondary"
               onClick={() =>
-                // (window.location.href = `https://zyae.net/login/?rd=${window.location.href}`)
-                alert(
-                  "Authentication does not work anymore and i will not be fixing it."
-                )
+                signInWithGoogle()
               }
             >
               Log in

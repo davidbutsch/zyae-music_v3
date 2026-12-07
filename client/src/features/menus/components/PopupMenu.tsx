@@ -8,6 +8,13 @@ export const PopupMenu = (props: MenuElementProps) => {
     <Dialog
       open={isOpen}
       onClose={onClose}
+      onClick={(e) => {
+        if (
+          e.target instanceof Element &&
+          e.target.closest("#closeOnClickOption")
+        )
+          onClose();
+      }}
       fullWidth
       PaperProps={{
         sx: {

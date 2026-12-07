@@ -2,6 +2,13 @@ import { AppError, Palette, PaletteColor } from "@/types";
 import { newInternalError } from "@/utils";
 import { createCanvas, loadImage } from "canvas";
 import { extractColors } from "extract-colors";
+import path from "path";
+
+// site-relative images (e.g. /images/playlists/...) are the client's public files
+const resolveSrc = (src: string) =>
+  src.startsWith("/")
+    ? path.join(__dirname, "../../../../client/public", src)
+    : src;
 
 export const getColors = async (src: string): Promise<Palette> => {
   if (!src)
@@ -22,7 +29,7 @@ export const getColors = async (src: string): Promise<Palette> => {
     ];
 
   try {
-    return await loadImage(src)
+    return await loadImage(resolveSrc(src))
       .then(async (image) => {
         const canvas = createCanvas(image.width, image.height);
         const ctx = canvas.getContext("2d");

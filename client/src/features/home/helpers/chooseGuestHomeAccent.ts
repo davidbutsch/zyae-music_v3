@@ -22,15 +22,15 @@ export const chooseGuestHomeAccent = () => {
     trackCards: [
       {
         id: "not_implemented",
-        playerImageUrl: `https://zyae.net/static/images/hero/zm/cards/${accent.name}/head.png`,
+        playerImageUrl: `./images/cards/${accent.name}/head.png`,
       },
       {
         id: "not_implemented",
-        playerImageUrl: `https://zyae.net/static/images/hero/zm/cards/${accent}/sub1.png`,
+        playerImageUrl: `./images/cards/${accent.name}/sub1.png`,
       },
       {
         id: "not_implemented",
-        playerImageUrl: `https://zyae.net/static/images/hero/zm/cards/${accent}/sub2.png`,
+        playerImageUrl: `./images/cards/${accent.name}/sub2.png`,
       },
     ],
   };

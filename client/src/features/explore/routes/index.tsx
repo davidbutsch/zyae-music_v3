@@ -1,6 +1,6 @@
 import { ExplorePage } from "..";
 import { RouteObject } from "react-router-dom";
-import { TrendingArtistsPage } from "../components/TrendingArtistsPage";
+import { TrendingAlbumsPage } from "../components/TrendingAlbumsPage";
 
 export const exploreRoutes: RouteObject[] = [
   {
@@ -8,7 +8,7 @@ export const exploreRoutes: RouteObject[] = [
     element: <ExplorePage />,
   },
   {
-    path: "/explore/artists",
-    element: <TrendingArtistsPage />,
+    path: "/explore/albums",
+    element: <TrendingAlbumsPage />,
   },
 ];

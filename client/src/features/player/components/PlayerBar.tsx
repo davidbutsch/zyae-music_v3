@@ -1,3 +1,4 @@
+import { env } from "@/config";
 import { ArtistLink, ArtistText } from "@/features/artists";
 import {
   Box,
@@ -351,7 +352,7 @@ const OptionsButton = ({
       icon: "fi-rr-download",
       title: "Download",
       onClick: () => {
-        window.open(`https://zyae.net/music/api/tracks/${track?.id}/download`);
+        window.open(`${env.API_URL}/tracks/${track?.id}/download`);
       },
     },
     {

@@ -3,6 +3,7 @@ import { NextFunction, Request, Response, Router } from "express";
 
 import { Logger } from "@/loaders";
 import { albumsRouter } from "./albums";
+import { authRouter } from "./auth";
 import { artistsRouter } from "./artists";
 import { exploreRouter } from "./explore";
 import { genresRouter } from "./genres";
@@ -15,6 +16,7 @@ import { usersRouter } from "./users";
 
 const route = Router();
 
+route.use("/auth/", authRouter);
 route.use("/explore/", exploreRouter);
 route.use("/saved/", savedRouter);
 

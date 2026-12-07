@@ -9,6 +9,7 @@ import {
   lighten,
 } from "@mui/material";
 
+import { signInWithGoogle } from "@/features/auth";
 import { useAppSelector } from "@/hooks";
 import { colors } from "@/styles";
 
@@ -88,15 +89,9 @@ export const NavPlaylists = (): JSX.Element => {
             variant="translucent"
             fullWidth
             // sx={{ bgcolor: alpha(colors.accent, 0.16) }}
-            onClick={
-              () =>
-                alert(
-                  "Authentication does not work anymore and i will not be fixing it."
-                )
-              // (document.location.href = `https://zyae.net/signup/?rd=${document.location.href}`)
-            }
+            onClick={signInWithGoogle}
           >
-            Create account
+            Log in
           </Button>
           <Typography variant="subtitle2" mt={1} fontSize={13}>
             Save your favorite tracks by creating a free account

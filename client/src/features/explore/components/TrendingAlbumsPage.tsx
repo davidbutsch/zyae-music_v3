@@ -6,24 +6,24 @@ import {
 } from "@/components";
 import { Typography, useMediaQuery } from "@mui/material";
 
-import { RankedArtistRow } from "./RankedArtistRow";
-import { TopArtist } from "../types";
+import { RankedAlbumRow } from "./RankedAlbumRow";
+import { TopAlbum } from "../types";
 import { theme } from "@/styles";
 import { useExploreFeed } from "../api/getExploreFeed";
 
-const TrendingArtistsContent = ({ artists }: { artists?: TopArtist[] }) => {
-  if (!artists) return <LoadingBubblesPage />;
+const TrendingAlbumsContent = ({ albums }: { albums?: TopAlbum[] }) => {
+  if (!albums) return <LoadingBubblesPage />;
 
   return (
-    <DelayFade in={Boolean(artists)}>
-      {artists.map((artist) => (
-        <RankedArtistRow artist={artist} />
+    <DelayFade in={Boolean(albums)}>
+      {albums.map((album) => (
+        <RankedAlbumRow key={album.id} album={album} />
       ))}
     </DelayFade>
   );
 };
 
-export const TrendingArtistsPage = () => {
+export const TrendingAlbumsPage = () => {
   const xs = useMediaQuery(theme.breakpoints.only("xs"));
 
   const { data: feed } = useExploreFeed();
@@ -39,7 +39,7 @@ export const TrendingArtistsPage = () => {
     >
       {xs ? (
         <MobileHeader
-          head="Trending Artists"
+          head="Trending Albums"
           fadeTrigger={{
             y: 1,
           }}
@@ -63,10 +63,10 @@ export const TrendingArtistsPage = () => {
             },
           }}
         >
-          Trending Artists
+          Trending Albums
         </Typography>
       )}
-      <TrendingArtistsContent artists={feed?.charts.artists.results} />
+      <TrendingAlbumsContent albums={feed?.charts.albums.results} />
     </Content>
   );
 };

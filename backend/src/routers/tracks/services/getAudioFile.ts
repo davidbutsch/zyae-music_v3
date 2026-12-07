@@ -1,39 +1,13 @@
 import config from "@/config";
-import { newInternalError } from "@/utils";
-import fs from "fs";
-import YTDlpWrap from "yt-dlp-wrap";
+import { getMediaFile } from "./downloadMedia";
 
-const fileExists = async (path: string) => {
-  try {
-    return !!(await fs.promises.stat(path).catch(() => false));
-  } catch (err) {
-    throw newInternalError(err);
-  }
-};
-
-export const getAudioFile = async (trackId: string) => {
-  try {
-    const path = `${config.mediaPath}/${trackId}.mp3`;
-
-    if (await fileExists(path)) return path;
-
-    const ytDlpWrap = new YTDlpWrap(config.ytDlpPath);
-
-    await ytDlpWrap.execPromise([
-      `https://www.youtube.com/watch?v=${trackId}`,
-      "-f",
-      "140",
-      "-o",
-      path,
-      "-x",
-      "--audio-format",
-      "mp3",
-      "--ffmpeg-location",
-      config.ffmpegPath,
-    ]);
-
-    return path;
-  } catch (err) {
-    throw newInternalError(err);
-  }
-};
+// The stream is saved as-is (AAC in an m4a, ~128 kbps) instead of being re-encoded to
+// mp3: no quality loss, no ffmpeg pass, and the file only ever appears fully written.
+// Older downloads were mp3, so those are still found.
+export const getAudioFile = (trackId: string) =>
+  getMediaFile(
+    config.mediaPath as string,
+    trackId,
+    ["m4a", "webm", "mp3"],
+    ["-f", "bestaudio[ext=m4a]/bestaudio"]
+  );

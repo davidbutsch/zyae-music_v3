@@ -1,8 +1,10 @@
 import { Thumbnail } from "../misc";
 
-export type TopArtist = {
+// YouTube Music's US chart now ranks albums where it used to rank artists
+export type TopAlbum = {
   id: string;
-  name: string;
+  title: string;
+  sub: string;
   thumbnails: Thumbnail[];
   rank: number;
   trend: "up" | "down" | "neutral";

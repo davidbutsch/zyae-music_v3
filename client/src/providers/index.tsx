@@ -15,7 +15,7 @@ type AppProviderProps = {
 
 export const AppProvider = ({ children }: AppProviderProps): JSX.Element => {
   return (
-    <BrowserRouter basename="/music">
+    <BrowserRouter>
       <ReduxProvider store={store}>
         <QueryClientProvider client={queryClient}>
           <ThemeProvider>

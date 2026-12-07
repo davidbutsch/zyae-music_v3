@@ -1,2 +1,2 @@
 export * from "./ExploreFeed";
-export * from "./TopArtist";
+export * from "./TopAlbum";

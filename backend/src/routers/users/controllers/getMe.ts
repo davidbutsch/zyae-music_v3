@@ -21,11 +21,14 @@ export const getMe = async (
       res.json(response);
     } else {
       if (!zyaeUser) return res.json("no szae user");
-      createUser(
+      // first sign-in: create the music profile, then answer (this used to never respond)
+      const user = await createUser(
         zyaeUser._id,
         zyaeUser.profile.firstName,
         zyaeUser.profile.thumbnail
       );
+      const response: AppResponse<User> = { data: { user } };
+      res.json(response);
     }
     // throw new NotFoundError("User not found", [
     //   new ErrorDetail("NotFound", "User not found"),

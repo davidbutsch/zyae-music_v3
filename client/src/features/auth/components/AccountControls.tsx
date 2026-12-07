@@ -1,7 +1,8 @@
 import { FontIcon, LinkButton } from "@/components";
 import { Avatar, Button, Stack } from "@mui/material";
 
-import { deleteSession } from "@/features/auth";
+import { deleteSession } from "../api";
+import { signInWithGoogle } from "../helpers";
 import { OptionsList } from "@/features/menus";
 import { useMenu } from "@/features/menus/hooks/useMenu";
 import { useAppSelector } from "@/hooks";
@@ -14,7 +15,7 @@ export const AccountControls = (): JSX.Element => {
   const handleLogOut = async () => {
     try {
       await deleteSession();
-    } catch (err) {
+    } finally {
       document.location.reload();
     }
   };
@@ -53,27 +54,12 @@ export const AccountControls = (): JSX.Element => {
     return (
       <Stack direction="row" justifyContent={"right"} spacing={1}>
         <LinkButton
-          color="secondary"
-          onClick={() =>
-            alert(
-              "Authentication does not work anymore and i will not be fixing it."
-            )
-          }
-          to={""}
-        >
-          Log in
-        </LinkButton>
-        <LinkButton
           variant="outlined"
           color="secondary"
           to={""}
-          onClick={() => {
-            alert(
-              "Authentication does not work anymore and i will not be fixing it."
-            );
-          }}
+          onClick={signInWithGoogle}
         >
-          Sign up
+          Log in
         </LinkButton>
       </Stack>
     );

@@ -9,8 +9,13 @@ import { homeRoutes } from "@/features/home";
 import { playlistRoutes } from "@/features/playlists";
 import { savedRoutes } from "@/features/saved";
 import { searchRoutes } from "@/features/search";
+import { PrivacyPage } from "./PrivacyPage";
 
 export const routes: RouteObject[] = [
+  {
+    path: "/privacy",
+    element: <PrivacyPage />,
+  },
   {
     path: "/",
     element: (

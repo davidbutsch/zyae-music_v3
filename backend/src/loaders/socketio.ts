@@ -10,7 +10,7 @@ export const socketLoader = ({
 }): SocketServer => {
   const ioOptions = {
     cors: {
-      origin: ["https://zyae.net", "https://zyae.net:3000", "127.0.0.1"],
+      origin: ["https://music.zyae.net", "https://localhost:3000", "http://localhost:8000"],
     },
     path: "/ws",
   };

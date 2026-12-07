@@ -55,7 +55,10 @@ class YTMusic {
       const onMessage = async (raw: any) => {
         try {
           const response = JSON.parse(raw);
-          if (response.hash == requestHash) {
+          if (response.hash == requestHash && response.error) {
+            this.pyShell?.off("message", onMessage);
+            reject(new Error(response.error));
+          } else if (response.hash == requestHash) {
             resolve(response.data);
             this.cache(response);
             this.pyShell?.off("message", onMessage);

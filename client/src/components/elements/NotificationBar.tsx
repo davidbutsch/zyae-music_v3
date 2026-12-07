@@ -25,10 +25,13 @@ export const NotificationBar = ({ sx }: { sx?: SxProps }) => {
   return (
     <Grow appear in={open}>
       <Stack
+        // tap anywhere on the notification to dismiss it
+        onClick={close}
         direction="row"
         alignItems="center"
         gap={1}
         sx={{
+          cursor: "pointer",
           position: "fixed",
           bottom: "env(safe-area-inset-bottom)",
 

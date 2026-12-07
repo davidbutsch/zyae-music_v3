@@ -29,6 +29,12 @@ export const fetchTop = async (query: string) => {
 
     const results: { type: string; items: GenericCard[] }[] = [];
 
+    // Songs/albums inside YouTube's top result card no longer list an artist: they belong
+    // to the card's subject, so they fall back to the top result's artist.
+    const topResultOwner = ytResults.find(
+      (ytResult: any) => ytResult.category == "Top result"
+    )?.artists?.[0]?.name;
+
     const getResultItem = (ytResult: any): GenericCard | null => {
       let owner = ytResult.artists?.[0]?.name;
 
@@ -40,6 +46,9 @@ export const fetchTop = async (query: string) => {
         owner === "Video"
       )
         owner = ytResult.artists?.[1]?.name;
+
+      owner = owner ?? topResultOwner;
+      const by = owner ? ` by ${owner}` : "";
 
       if (ytResult.resultType == "artist") {
         return {
@@ -56,7 +65,9 @@ export const fetchTop = async (query: string) => {
             id: ytResult.browseId,
             type: "album",
             title: ytResult.title,
-            sub: `${ytResult.type} by ${owner} • ${ytResult.year}`,
+            sub: `${ytResult.type || "Album"}${by}${
+              ytResult.year ? ` • ${ytResult.year}` : ""
+            }`,
             thumbnails: ytResult.thumbnails,
           };
       } else if (ytResult.resultType == "playlist") {
@@ -69,7 +80,7 @@ export const fetchTop = async (query: string) => {
           thumbnails: [getThumbnail(ytResult.thumbnails[0], 64)],
         };
       } else if (ytResult.resultType == "song") {
-        const sub = `Track by ${owner}`;
+        const sub = `Track${by}`;
 
         return {
           id: ytResult.videoId,
@@ -80,7 +91,7 @@ export const fetchTop = async (query: string) => {
           isExplicit: ytResult.isExplicit,
         };
       } else if (ytResult.resultType == "video") {
-        const sub = `Video by ${owner}`;
+        const sub = `Video${by}`;
 
         return {
           id: ytResult.videoId,

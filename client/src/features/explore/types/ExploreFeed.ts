@@ -1,5 +1,5 @@
 import { GenreCard } from "@/features/genres";
-import { TopArtist } from "./TopArtist";
+import { TopAlbum } from "./TopAlbum";
 import { Track } from "@/features/tracks";
 
 export type ExploreFeed = {
@@ -8,9 +8,9 @@ export type ExploreFeed = {
       id: string;
       results: Track[];
     };
-    artists: {
+    albums: {
       id: null;
-      results: TopArtist[];
+      results: TopAlbum[];
     };
   };
   genres: GenreCard[];

@@ -1,4 +1,4 @@
-import { Stack, Typography, lighten, styled } from "@mui/material";
+import { Stack, lighten, styled } from "@mui/material";
 import { DelayFade, DelayFadeProps } from "..";
 
 import { colors } from "@/styles";
@@ -35,26 +35,12 @@ const Bubble = styled("span")({
 
 export const LoadingBubbles = (props: DelayFadeProps) => {
   return (
-    <DelayFade delay={500} {...props}>
+    <DelayFade delay={1000} {...props}>
       <Stack direction="row">
         <Bubble />
         <Bubble />
         <Bubble />
       </Stack>
-      <DelayFade delay={5000} {...props}>
-        <Typography
-          textAlign="center"
-          sx={{
-            position: "absolute",
-            transform: "translate(-50%, 50%)",
-            top: "60%",
-            left: "50%",
-          }}
-        >
-          this has been loading for quiet a bit... it probably doesn't work
-          anymore
-        </Typography>
-      </DelayFade>
     </DelayFade>
   );
 };

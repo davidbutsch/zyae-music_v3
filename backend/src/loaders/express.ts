@@ -1,4 +1,5 @@
-import express, { Express } from "express";
+import express, { Express, Request, Response } from "express";
+import path from "path";
 
 import config from "@/config";
 import { apiRouter } from "@/routers";
@@ -35,13 +36,13 @@ export const expressLoader = ({ app }: { app: Express }) => {
     next();
   });
 
-  app.use("/", apiRouter);
+  app.use("/api", apiRouter);
 
-  // // serve static assets
-  // app.use(express.static(path.join(__dirname, "../../../", "/client/dist/")));
+  // serve static assets
+  app.use(express.static(path.join(__dirname, "../../../", "/client/dist/")));
 
-  // // serve app
-  // app.get("*", (_req: Request, res: Response) => {
-  //   res.sendFile(path.join(__dirname, "../../../", "/client/dist/index.html"));
-  // });
+  // serve app
+  app.get("*", (_req: Request, res: Response) => {
+    res.sendFile(path.join(__dirname, "../../../", "/client/dist/index.html"));
+  });
 };

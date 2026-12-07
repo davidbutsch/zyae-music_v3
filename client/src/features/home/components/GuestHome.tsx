@@ -12,6 +12,7 @@ import { useScroll } from "@/hooks";
 import { theme } from "@/styles";
 import { useState } from "react";
 import { chooseGuestHomeAccent } from "../helpers";
+import { signInWithGoogle } from "@/features/auth";
 
 export const GuestHome = () => {
   const xs = useMediaQuery(theme.breakpoints.only("xs"));
@@ -75,13 +76,9 @@ export const GuestHome = () => {
               },
             }}
             to={""}
-            onClick={() =>
-              alert(
-                "Authentication does not work anymore and i will not be fixing it."
-              )
-            }
+            onClick={signInWithGoogle}
           >
-            Get Started
+            Log in
           </LinkButton>
 
           <LinkButton

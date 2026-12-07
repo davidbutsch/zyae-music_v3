@@ -1,31 +1,62 @@
-version: "3.1"
-name: zyae-music-backend
+name: zyae-music
 services:
   api:
-    user: root # resolve file system permission issue
     build:
-      context: .
+      # monorepo root: the image builds both client/ and backend/
+      context: ..
+      dockerfile: backend/Dockerfile
     env_file:
       - .env
+    environment:
+      NODE_ENV: production
+      MONGODB_URI: mongodb://${MONGO_ROOT_USERNAME:-root}:${MONGO_ROOT_PASSWORD:-example}@mongo:27017/zyae-music?authSource=admin
+      REDIS_URL: redis://redis:6379
+      YT_DLP_PATH: /opt/venv/bin/yt-dlp
+      FFMPEG_PATH: /usr/bin
+      MEDIA_PATH: /media
+    volumes:
+      - media:/media
     ports:
-      - 8001:8001
+      - 8000:8000
+    depends_on:
+      - mongo
+      - redis
+    restart: unless-stopped
 
   mongo:
-    image: mongo
-    ports:
-      - 27017:27017
+    image: docker.io/library/mongo:8
     restart: always
     environment:
-      MONGO_INITDB_ROOT_USERNAME: root
-      MONGO_INITDB_ROOT_PASSWORD: example
+      MONGO_INITDB_ROOT_USERNAME: ${MONGO_ROOT_USERNAME:-root}
+      MONGO_INITDB_ROOT_PASSWORD: ${MONGO_ROOT_PASSWORD:-example}
+    volumes:
+      - mongo-data:/data/db
+    ports:
+      - 127.0.0.1:27017:27017
+
+  redis:
+    # Redis 8 bundles the JSON and search modules the session code relies on
+    image: docker.io/library/redis:8
+    restart: always
+    volumes:
+      - redis-data:/data
+    ports:
+      - 127.0.0.1:6379:6379
 
   mongo-express:
-    image: mongo-express
+    image: docker.io/library/mongo-express
     restart: always
-    ports:
-      - 8081:8081
     environment:
-      ME_CONFIG_MONGODB_ADMINUSERNAME: root
-      ME_CONFIG_MONGODB_ADMINPASSWORD: example
-      ME_CONFIG_MONGODB_URL: mongodb://root:example@mongo:27017/
+      ME_CONFIG_MONGODB_ADMINUSERNAME: ${MONGO_ROOT_USERNAME:-root}
+      ME_CONFIG_MONGODB_ADMINPASSWORD: ${MONGO_ROOT_PASSWORD:-example}
+      ME_CONFIG_MONGODB_URL: mongodb://${MONGO_ROOT_USERNAME:-root}:${MONGO_ROOT_PASSWORD:-example}@mongo:27017/
       ME_CONFIG_BASICAUTH: false
+    ports:
+      - 127.0.0.1:8081:8081
+    depends_on:
+      - mongo
+
+volumes:
+  media:
+  mongo-data:
+  redis-data:

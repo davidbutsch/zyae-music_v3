@@ -13,7 +13,7 @@ export const fetchAlbums = async (query: string) => {
         title: ytResult.title,
         thumbnails: ytResult.thumbnails,
         year: ytResult.year,
-        sub: `${ytResult.artists[1].name} • ${ytResult.year}`,
+        sub: `${ytResult.artists[0]?.name} • ${ytResult.year}`,
         type: ytResult.type,
         isExplicit: ytResult.isExplicit,
       })

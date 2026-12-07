@@ -44,7 +44,7 @@ export const fetchGenre = async (params: string) => {
           getThumbnail(track.thumbnails[0], 544),
         ],
         duration: track.duration,
-        artists: track.artists.slice(0, -1),
+        artists: track.artists,
         album: track.album
           ? {
               id: track.album.id,
@@ -61,7 +61,10 @@ export const fetchGenre = async (params: string) => {
         id: album.browseId,
         title: album.title,
         thumbnails: album.thumbnails,
-        sub: album.year,
+        // genre albums no longer come with a year; show the artist instead
+        sub:
+          album.year ||
+          album.artists?.map((artist: any) => artist.name).join(", "),
         isExplicit: album.isExplicit,
       })
     );

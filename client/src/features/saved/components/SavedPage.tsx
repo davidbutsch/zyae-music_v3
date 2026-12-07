@@ -152,8 +152,8 @@ const SavedContent = () => {
     return (
       <AuthPromptPage
         icon="fi-sr-album-collection"
-        title="Saved is broken :("
-        subtext="auth does not work anymore and i will not be fixing it"
+        title="Create an account"
+        subtext="Saved isn't available without an account"
       />
     );
 

@@ -2,17 +2,17 @@ import { Box, Stack, Typography, useMediaQuery } from "@mui/material";
 import { FontIcon, ProgressiveImage, ShyParent } from "@/components";
 import { colors, theme } from "@/styles";
 
-import { ArtistRowProps } from "./ExplorePage";
+import { AlbumRowProps } from "./ExplorePage";
 import { useAppNavigate } from "@/hooks";
 
-export const RankedArtistRow = ({ artist }: ArtistRowProps) => {
+export const RankedAlbumRow = ({ album }: AlbumRowProps) => {
   const xs = useMediaQuery(theme.breakpoints.only("xs"));
 
   const navigate = useAppNavigate();
 
   return (
     <ShyParent
-      onClick={() => navigate(`/artist/${artist.id}`)}
+      onClick={() => navigate(`/album/${album.id}`)}
       sx={{
         py: 1,
 
@@ -42,10 +42,10 @@ export const RankedArtistRow = ({ artist }: ArtistRowProps) => {
         }}
       >
         <ProgressiveImage
-          src={artist.thumbnails[0].url}
+          src={album.thumbnails[0].url}
           sx={{
             height: { xs: 56, sm: 64 },
-            borderRadius: "100%",
+            borderRadius: 1 / 2,
           }}
         />
         <Box
@@ -61,7 +61,10 @@ export const RankedArtistRow = ({ artist }: ArtistRowProps) => {
             },
           }}
         >
-          <Typography fontWeight={500}>{artist.name}</Typography>
+          <Typography fontWeight={500}>{album.title}</Typography>
+          <Typography variant="subtitle2" color="text.secondary">
+            {album.sub}
+          </Typography>
         </Box>
 
         <Typography
@@ -69,19 +72,19 @@ export const RankedArtistRow = ({ artist }: ArtistRowProps) => {
           sx={{
             ml: "auto",
             mr: 1,
-            color: artist.trend == "up" ? colors.primary : colors.error,
+            color: album.trend == "up" ? colors.primary : colors.error,
           }}
         >
-          {artist.trend == "up" ? "+1" : "-1"}
+          {album.trend == "up" ? "+1" : "-1"}
         </Typography>
         <FontIcon
           icon={
-            artist.trend == "up"
+            album.trend == "up"
               ? "fi fi-rr-angle-small-up"
               : "fi fi-rr-angle-small-down"
           }
           size={24}
-          color={artist.trend == "up" ? colors.primary : colors.error}
+          color={album.trend == "up" ? colors.primary : colors.error}
         />
       </Stack>
     </ShyParent>

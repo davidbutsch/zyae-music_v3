@@ -27,7 +27,8 @@ export const parseAlbum = async (id: string, ytAlbum: any): Promise<Album> => {
       title: album.title,
       thumbnails: album.thumbnails,
       year: album.year,
-      sub: `${album.year}`,
+      // other versions no longer come with a year
+      sub: album.year || album.type,
       isExplicit: album.isExplicit,
     })
   );

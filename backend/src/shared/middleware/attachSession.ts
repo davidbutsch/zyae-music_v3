@@ -1,10 +1,14 @@
-import { AppError, CookieTokens } from "@/types";
+import {
+  AppError,
+  CookieTokens,
+  ErrorDetail,
+  UnauthorizedError,
+} from "@/types";
 import { NextFunction, Request, Response } from "express";
-import mongoose, { Schema } from "mongoose";
 
-import { redis } from "@/loaders";
+import { ZyaeUserModel } from "@/models";
 import { newInternalError } from "@/utils";
-import { validateSessionTokens } from "../services";
+import { findSession, validateSessionTokens } from "../services";
 
 export const attachSession =
   (
@@ -14,85 +18,33 @@ export const attachSession =
     }
   ) =>
   async (req: Request, res: Response, next: NextFunction) => {
-    // try {
-    //   if (flags.checkExists) validateSessionTokens(req.cookies);
-    //   const tokens: CookieTokens = req.cookies;
-    //   const userSession = await redis.ft.search(
-    //     "idx:session",
-    //     `@accessToken:(${tokens.at})`
-    //   );
-    //   const session = userSession.documents[0]?.value;
-    //   if (!session) return next();
-    //   res.locals.session = session as any;
-    //   const userId = session.userId;
-    //   var authdb = mongoose.createConnection(
-    //     "mongodb://127.0.0.1:27017/zyaeauth"
-    //   );
-    //   const profileSchema = new Schema(
-    //     {
-    //       firstName: { type: String, required: true },
-    //       lastName: { type: String },
-    //       email: { type: String, required: true },
-    //       thumbnail: { type: String, required: true },
-    //     },
-    //     { _id: false }
-    //   );
-    //   const preferencesSchema = new Schema(
-    //     {
-    //       language: {
-    //         type: String,
-    //         required: true,
-    //         default: "en",
-    //       },
-    //     },
-    //     { _id: false }
-    //   );
-    //   const flagsSchema = new Schema(
-    //     {
-    //       isEmailVerified: {
-    //         type: Boolean,
-    //         required: true,
-    //         default: false,
-    //       },
-    //     },
-    //     { _id: false }
-    //   );
-    //   const metadataSchema = new Schema(
-    //     {
-    //       createdAt: {
-    //         type: String,
-    //         required: true,
-    //         default: () => new Date().toISOString(),
-    //       },
-    //     },
-    //     { _id: false }
-    //   );
-    //   const securitySchema = new Schema(
-    //     {
-    //       password: { type: String, default: null },
-    //     },
-    //     { _id: false }
-    //   );
-    //   const userSchema = new Schema({
-    //     // base user properties
-    //     profile: { type: profileSchema, required: true },
-    //     preferences: {
-    //       type: preferencesSchema,
-    //       required: true,
-    //       default: {},
-    //     },
-    //     flags: { type: flagsSchema, required: true, default: {} },
-    //     metadata: { type: metadataSchema, required: true, default: {} },
-    //     // local properties
-    //     security: { type: securitySchema, required: true, default: {} },
-    //   });
-    //   const ZyaeUserModel = authdb.model("User", userSchema);
-    //   const zyaeUser = await ZyaeUserModel.findById(userId);
-    //   res.locals.user = zyaeUser!;
-    //   next();
-    // } catch (err) {
-    //   if (err instanceof AppError) next(err);
-    //   else next(newInternalError(err));
-    // }
-    return next();
+    // Restored from the original (commented-out) implementation. Sessions now come from
+    // the built-in session store and users from the local ZyaeUser collection instead of
+    // the retired zyae auth service and its separate `zyaeauth` database.
+    try {
+      if (flags.checkExists) validateSessionTokens(req.cookies);
+      const tokens: CookieTokens = req.cookies;
+      if (!tokens.at) return next();
+
+      const session = await findSession("accessToken", tokens.at);
+      if (!session) {
+        if (flags.checkExists)
+          throw new UnauthorizedError("Session not found", [
+            new ErrorDetail("Unauthorized", "Session not found"),
+          ]);
+        return next();
+      }
+
+      if (flags.checkExpired && new Date() > new Date(session.expiresAt))
+        throw new UnauthorizedError("Session access expired", [
+          new ErrorDetail("Unauthorized", "Session access expired"),
+        ]);
+
+      res.locals.session = session as any;
+      res.locals.user = (await ZyaeUserModel.findById(session.userId))!;
+      next();
+    } catch (err) {
+      if (err instanceof AppError) next(err);
+      else next(newInternalError(err));
+    }
   };

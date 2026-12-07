@@ -1,4 +1,4 @@
-import { AppError, TopArtist, Track } from "@/types";
+import { AppError, TopAlbum, Track } from "@/types";
 
 import { newInternalError } from "@/utils";
 import { ytMusic } from "@/loaders";
@@ -33,19 +33,23 @@ export const fetchCharts = async () => {
         return trackData;
       });
 
-    const artists: TopArtist[] = ytCharts.artists.items.map(
-      (artist: any): TopArtist => ({
-        id: artist.browseId,
-        name: artist.title,
-        thumbnails: artist.thumbnails,
-        rank: Number(artist.rank),
-        trend: artist.trend,
-      })
-    );
+    // the US chart's "artists" section now ranks albums; script.py adds the full "artist • year" line as "subtitle"
+    const albums: TopAlbum[] = ytCharts.artists
+      .filter((album: any) => album.browseId?.startsWith("MPREb"))
+      .map(
+        (album: any): TopAlbum => ({
+          id: album.browseId,
+          title: album.title,
+          sub: album.subtitle,
+          thumbnails: album.thumbnails,
+          rank: Number(album.rank),
+          trend: album.trend,
+        })
+      );
 
     return {
       tracks: { id: trending100, results: tracks },
-      artists: { id: null, results: artists },
+      albums: { id: null, results: albums },
     };
   } catch (err) {
     if (err instanceof AppError) throw err;

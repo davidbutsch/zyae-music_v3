@@ -55,7 +55,7 @@ export const PlaylistDetails = ({
         }}
       >
         <ProgressiveImage
-          src="https://zyae.net/static/images/music/playlists/default-playlist.png"
+          src="/images/playlists/default-playlist.png"
           width={64}
           sx={{
             borderRadius: 1 / 2,

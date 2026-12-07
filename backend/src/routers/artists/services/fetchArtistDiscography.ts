@@ -20,7 +20,12 @@ export const fetchArtistDiscography = async (artistId: string) => {
             type: album.type,
           })) || []),
         ]
-      : await ytMusic.getArtistAlbums(artistId, discographyId);
+      : await ytMusic.getArtistAlbums(
+          discographyId,
+          ytArtist.albums?.browseId
+            ? ytArtist.albums.params
+            : ytArtist.singles?.params
+        );
 
     const albums: AlbumCard[] = ytArtistAlbums.map(
       (album: any): AlbumCard => ({

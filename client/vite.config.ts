@@ -7,7 +7,7 @@ import mkcert from "vite-plugin-mkcert";
 // https://vite.dev/config/
 export default defineConfig({
   plugins: [react(), mkcert()],
-  base: "/music",
+  base: "/",
   resolve: {
     alias: {
       "@": path.resolve(__dirname, "./src/"),
@@ -16,5 +16,9 @@ export default defineConfig({
   server: {
     host: "localhost",
     port: 3000,
+    // dev only: in production the backend serves the client, so /api is same-origin
+    proxy: {
+      "/api": "http://localhost:8000",
+    },
   },
 });

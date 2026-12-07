@@ -9,7 +9,7 @@ export let redis: RedisClientType;
 export const redisLoader = async ({ io }: { io: SocketServer }) => {
   try {
     redis = createClient({
-      url: "redis://127.0.0.1:6379",
+      url: process.env.REDIS_URL || "redis://127.0.0.1:6379",
     });
 
     const pubClient = redis;

@@ -1,4 +1,4 @@
-import { TopArtist } from "./TopArtist";
+import { TopAlbum } from "./TopAlbum";
 import { Track } from "../tracks";
 import { GenreCard } from "../genres";
 
@@ -8,9 +8,9 @@ export type ExploreFeed = {
       id: string;
       results: Track[];
     };
-    artists: {
+    albums: {
       id: null;
-      results: TopArtist[];
+      results: TopAlbum[];
     };
   };
   genres: GenreCard[];

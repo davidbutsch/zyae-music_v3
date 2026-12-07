@@ -115,9 +115,6 @@ export const MobileSearchPage = () => {
           <Typography fontSize={24} fontWeight={500} mb="20px">
             Genres
           </Typography>
-          <Typography variant="subtitle1">
-            genres do not work anymore unfortunately
-          </Typography>
           <GenreCards />
         </DelayFade>
       )}

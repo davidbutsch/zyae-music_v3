@@ -26,7 +26,7 @@ const navRoutes = [
     title: "Home",
     icon: "zi-home",
     activeIcon: "zi-home-solid",
-    to: "//",
+    to: "/",
   },
   {
     title: "Explore",

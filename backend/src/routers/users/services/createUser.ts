@@ -19,7 +19,7 @@ export const createUser = async (
       },
       thumbnails: [
         {
-          url: "https://zyae.net/static/images/music/playlists/savedtracks.png",
+          url: "/images/playlists/savedtracks.png",
           width: 544,
           height: 544,
         },

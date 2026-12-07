@@ -1,6 +1,8 @@
+import { env } from "@/config";
 import { Box, BoxProps } from "@mui/material";
 import { useEffect, useRef, useState } from "react";
 
+import { Spinner } from "@/components";
 import { useAppSelector } from "@/hooks";
 
 export const Video = (props: BoxProps) => {
@@ -8,51 +10,71 @@ export const Video = (props: BoxProps) => {
 
   const videoRef = useRef<HTMLVideoElement | null>(null);
 
-  const { queue, activeQueueIndex } = useAppSelector((state) => state.player);
+  const { queue, activeQueueIndex, loadingAudio } = useAppSelector(
+    (state) => state.player
+  );
   const playing = queue[activeQueueIndex];
 
-  const [_loading, setLoading] = useState(true);
+  const [loading, setLoading] = useState(true);
+
+  // The audio element is the clock, the (silent) video follows it. Small drift is
+  // corrected by speeding the video up or slowing it down; it is only seeked when
+  // far off. Seeking a video means decoding from the previous keyframe (seconds
+  // apart on YouTube), so seeking on every timeupdate made it fall further behind
+  // and seek again, which looked like the video freezing.
+  const syncToAudio = (force = false) => {
+    const video = videoRef.current;
+    if (!video || !audio || video.readyState < 1) return;
+
+    if (audio.paused) {
+      video.pause();
+      return;
+    }
+    if (video.paused) video.play().catch(() => {});
+    if (video.seeking) return;
+
+    const drift = video.currentTime - audio.currentTime;
+
+    if (force || Math.abs(drift) > 1) {
+      video.playbackRate = 1;
+      video.currentTime = audio.currentTime;
+    } else if (Math.abs(drift) > 0.1) video.playbackRate = drift > 0 ? 0.9 : 1.1;
+    else video.playbackRate = 1;
+  };
 
   useEffect(() => {
+    const video = videoRef.current;
+    if (!video || !playing) return;
+
+    const newSrc = `${env.API_URL}/tracks/${playing.id}/video`;
+
     const handleLoadedData = () => {
-      setLoading(true);
+      setLoading(false);
+      syncToAudio(true);
     };
 
-    if (videoRef.current) {
-      const newSrc = `https://zyae.net/music/api/tracks/${playing.id}/video`;
+    if (video.src !== newSrc) {
+      setLoading(true);
+      video.src = newSrc;
+    } else if (video.readyState >= 2) setLoading(false);
 
-      if (videoRef.current.src !== newSrc) {
-        setLoading(true);
-        videoRef.current.src = newSrc;
-        videoRef.current?.play();
-        videoRef.current.addEventListener("loadeddata", handleLoadedData);
-      }
-    }
+    video.addEventListener("loadeddata", handleLoadedData);
+    return () => video.removeEventListener("loadeddata", handleLoadedData);
   }, [playing]);
 
   useEffect(() => {
-    const handleTimeUpdate = () => {
-      if (videoRef.current)
-        videoRef.current.currentTime = audio?.currentTime || 0;
-    };
+    const handleTimeUpdate = () => syncToAudio();
+    const handleSeeked = () => syncToAudio(true);
 
-    const handlePause = () => {
-      videoRef.current?.pause();
-    };
-
-    const handlePlay = () => {
-      videoRef.current?.play();
-    };
-
-    if (audio) {
-      audio.addEventListener("pause", handlePause);
-      audio.addEventListener("play", handlePlay);
-      audio.addEventListener("timeupdate", handleTimeUpdate);
-    }
+    audio?.addEventListener("pause", handleTimeUpdate);
+    audio?.addEventListener("play", handleTimeUpdate);
+    audio?.addEventListener("seeked", handleSeeked);
+    audio?.addEventListener("timeupdate", handleTimeUpdate);
 
     return () => {
-      audio?.removeEventListener("pause", handlePause);
-      audio?.removeEventListener("play", handlePlay);
+      audio?.removeEventListener("pause", handleTimeUpdate);
+      audio?.removeEventListener("play", handleTimeUpdate);
+      audio?.removeEventListener("seeked", handleSeeked);
       audio?.removeEventListener("timeupdate", handleTimeUpdate);
     };
   }, [audio]);
@@ -62,7 +84,10 @@ export const Video = (props: BoxProps) => {
       <video
         controls={false}
         playsInline
-        autoPlay
+        muted
+        preload="auto"
+        // the thumbnail stands in (behind the spinner) until the video can play
+        poster={playing?.thumbnails[playing.thumbnails.length - 1].url}
         ref={videoRef}
         id="video"
         style={{
@@ -70,6 +95,20 @@ export const Video = (props: BoxProps) => {
           height: "100%",
         }}
       />
+      {/* while the audio loads the player already shows its own spinner */}
+      {loading && !loadingAudio && (
+        <Box
+          sx={{
+            position: "absolute",
+            inset: 0,
+            display: "flex",
+            justifyContent: "center",
+            alignItems: "center",
+          }}
+        >
+          <Spinner />
+        </Box>
+      )}
     </Box>
   );
 };

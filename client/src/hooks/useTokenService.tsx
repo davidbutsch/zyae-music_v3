@@ -4,7 +4,7 @@ import { clearUser, setUser } from "@/stores";
 import { useAppDispatch, useAppSelector } from ".";
 import { useEffect, useState } from "react";
 
-import { User } from "@/features/auth";
+import { User, prepareGoogleSignIn } from "@/features/auth";
 import { usePlaylist } from "@/features/playlists";
 
 const getMe = async () => {
@@ -19,7 +19,7 @@ const getMe = async () => {
 };
 
 const getNewTokens = async () => {
-  await axios.post(`${AUTH_API_URL}sessions/tokens`);
+  await axios.post(`${AUTH_API_URL}/sessions/tokens`);
 };
 
 const registerClient = async () => {
@@ -32,7 +32,7 @@ const registerClient = async () => {
       },
     };
 
-    axios.post(`${AUTH_API_URL}/auth/sessions/clients`, body);
+    axios.post(`${AUTH_API_URL}/sessions/clients`, body);
   } catch (err) {}
 };
 
@@ -72,6 +72,7 @@ export const useTokenService = () => {
         registerClient();
       } catch (err) {
         dispatch(clearUser()), setStatus("noauth");
+        prepareGoogleSignIn().catch(() => {});
       }
     })();
   }, []);

@@ -9,8 +9,8 @@ import { Track, TracksList } from "@/features/tracks";
 import { Typography, useMediaQuery } from "@mui/material";
 
 import { GenreCards } from "@/features/genres";
-import { RankedArtistRow } from "./RankedArtistRow";
-import { TopArtist } from "../types";
+import { RankedAlbumRow } from "./RankedAlbumRow";
+import { TopAlbum } from "../types";
 import { theme } from "@/styles";
 import { useAppNavigate } from "@/hooks";
 import { useExploreFeed } from "../api/getExploreFeed";
@@ -40,25 +40,25 @@ const TrendingTracks = ({
   );
 };
 
-export type ArtistRowProps = {
-  artist: TopArtist;
+export type AlbumRowProps = {
+  album: TopAlbum;
 };
 
-const TrendingArtists = ({ artists }: { artists: TopArtist[] }) => {
+const TrendingAlbums = ({ albums }: { albums: TopAlbum[] }) => {
   const navigate = useAppNavigate();
 
   return (
     <RowHeader
-      title="Trending Artists"
+      title="Trending Albums"
       buttons={[
         {
           title: "More",
-          onClick: () => navigate("artists"),
+          onClick: () => navigate("albums"),
         },
       ]}
     >
-      {artists.map((artist) => (
-        <RankedArtistRow key={artist.id} artist={artist} />
+      {albums.map((album) => (
+        <RankedAlbumRow key={album.id} album={album} />
       ))}
     </RowHeader>
   );
@@ -80,7 +80,7 @@ const ExploreContent = () => {
     >
       <TrendingTracks tracks={feed.charts.tracks} />
       <GenreCards genres={feed.genres} title="Genres" moreUrl="../../genres" />
-      <TrendingArtists artists={feed.charts.artists.results.slice(0, 5)} />
+      <TrendingAlbums albums={feed.charts.albums.results.slice(0, 5)} />
     </DelayFade>
   );
 };

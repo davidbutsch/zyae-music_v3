@@ -1,5 +1,6 @@
 import { FontIcon, ImageIcon, LinkButton } from "@/components";
 import { Box, SxProps, Typography, styled } from "@mui/material";
+import { signInWithGoogle } from "@/features/auth";
 
 type AuthPromptPageProps = {
   icon?: string;
@@ -46,11 +47,7 @@ export const AuthPromptPage = ({
         to={``}
         variant="translucent"
         sx={{ px: 2 }}
-        onClick={() =>
-          alert(
-            "Authentication does not work anymore and i will not be fixing it."
-          )
-        }
+        onClick={signInWithGoogle}
       >
         {buttonText}
       </LinkButton>

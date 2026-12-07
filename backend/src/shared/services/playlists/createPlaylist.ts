@@ -35,7 +35,7 @@ export const createPlaylist = async (
     if (!props.thumbnails)
       props.thumbnails = [
         {
-          url: "https://zyae.net/static/images/music/playlists/default-playlist.png",
+          url: "/images/playlists/default-playlist.png",
           height: 512,
           width: 512,
         },

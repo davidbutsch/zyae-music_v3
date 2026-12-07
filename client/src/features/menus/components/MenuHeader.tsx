@@ -85,6 +85,8 @@ export const MenuHeader = ({
         </Box>
       </Box>
       <IconButton
+        // closes the surrounding sheet/dialog through its closeOnClickOption handler
+        id="closeOnClickOption"
         onClick={onClose}
         variant="translucent"
         sx={{
