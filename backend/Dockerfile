@@ -19,6 +19,12 @@ RUN npm run build
 FROM docker.io/library/node:${NODE_VERSION}-bookworm-slim AS backend-build
 WORKDIR /app/backend
 
+# canvas has no prebuilt binary for linux-arm64 (Raspberry Pi), so it compiles from source there
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends build-essential python3 pkg-config \
+       libcairo2-dev libpango1.0-dev libjpeg-dev libgif-dev librsvg2-dev libpixman-1-dev \
+    && rm -rf /var/lib/apt/lists/*
+
 COPY backend/package.json backend/package-lock.json ./
 RUN --mount=type=cache,target=/root/.npm npm ci
 
@@ -32,6 +38,7 @@ FROM docker.io/library/node:${NODE_VERSION}-bookworm-slim AS final
 
 RUN apt-get update \
     && apt-get install -y --no-install-recommends ffmpeg python3 python3-venv ca-certificates \
+       libcairo2 libpango-1.0-0 libpangocairo-1.0-0 libjpeg62-turbo libgif7 librsvg2-2 \
     && rm -rf /var/lib/apt/lists/*
 
 # python-shell runs `python3` and yt-dlp looks for deno on PATH, so the venv goes first
