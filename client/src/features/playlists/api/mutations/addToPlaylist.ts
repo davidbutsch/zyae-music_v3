@@ -4,7 +4,7 @@ import { AxiosError } from "axios";
 import { Playlist } from "@/features/playlists";
 import { Track } from "@/features/tracks";
 import { useMutation } from "@tanstack/react-query";
-import { useNotification } from "@/providers";
+import { AppNotification, useNotification } from "@/providers";
 
 export const addToPlaylist = (
   playlistId: string,
@@ -14,7 +14,11 @@ export const addToPlaylist = (
     .post(`/playlists/${playlistId}/tracks`, { track })
     .then((res) => res.data.data.playlist);
 
-export const useAddToPlaylist = (playlistId: string) => {
+export const useAddToPlaylist = (
+  playlistId: string,
+  // a button for the "Added to" notification
+  action?: AppNotification["action"]
+) => {
   const { setNotification } = useNotification();
 
   return useMutation({
@@ -35,6 +39,7 @@ export const useAddToPlaylist = (playlistId: string) => {
         setNotification({
           message: `Added to ${oldPlaylist?.title}`,
           thumbnail: oldPlaylist?.thumbnails[0].url,
+          action,
         });
       }
 
@@ -46,6 +51,18 @@ export const useAddToPlaylist = (playlistId: string) => {
         icon: "fi-rr-exclamation",
       });
     },
+    // the saved list shows how many songs each playlist has
+    // the server redraws the cover from the songs: keep the new one
+    onSuccess: (playlist: Playlist) => {
+      const old = queryClient.getQueryData<Playlist>(["playlist", playlistId]);
+      if (old && playlist?.thumbnails)
+        queryClient.setQueryData(["playlist", playlistId], {
+          ...old,
+          thumbnails: playlist.thumbnails,
+          palette: playlist.palette,
+        });
+    },
+    onSettled: () => queryClient.invalidateQueries(["saved"]),
     mutationFn: (track) => addToPlaylist(playlistId, track),
   });
 };

@@ -149,6 +149,9 @@ export const NavBar = (): JSX.Element => {
             sx={{
               mb: "12px",
               width: "100%",
+              // keeps its space while the artwork loads (videos are wider)
+              aspectRatio: `${playing.thumbnails[playing.thumbnails.length - 1].width} / ${playing.thumbnails[playing.thumbnails.length - 1].height}`,
+              objectFit: "cover",
 
               borderRadius: 1 / 2,
             }}

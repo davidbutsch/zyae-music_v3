@@ -21,12 +21,16 @@ export const GenreCards = ({ title, moreUrl, genres }: GenresProps) => {
   return (
     <RowHeader
       title={title}
-      buttons={[
-        {
-          title: "More",
-          onClick: () => navigate(moreUrl || ""),
-        },
-      ]}
+      buttons={
+        moreUrl
+          ? [
+              {
+                title: "More",
+                onClick: () => navigate(moreUrl),
+              },
+            ]
+          : []
+      }
     >
       <Box
         sx={{
@@ -93,6 +97,15 @@ export const GenreCards = ({ title, moreUrl, genres }: GenresProps) => {
             <Typography fontSize={{ xs: 16, sm: 18 }} fontWeight={500}>
               {genre.title}
             </Typography>
+            {genre.sub && (
+              <Typography
+                fontSize={{ xs: 12, sm: 13 }}
+                color="text.secondary"
+                sx={{ position: "absolute", bottom: 8 }}
+              >
+                {genre.sub}
+              </Typography>
+            )}
           </Box>
         ))}
       </Box>

@@ -5,7 +5,7 @@ export const PrivacyPage = () => (
       margin: "0 auto",
       padding: 24,
       lineHeight: 1.6,
-      color: "#fff",
+      color: "#000",
     }}
   >
     <h1>Privacy Policy</h1>

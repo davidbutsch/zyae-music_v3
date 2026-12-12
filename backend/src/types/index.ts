@@ -12,5 +12,6 @@ export * from "./albums";
 export * from "./playlists";
 export * from "./tracks";
 export * from "./videos";
+export * from "./recommendations";
 
 export * from "./misc";

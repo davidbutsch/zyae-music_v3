@@ -115,6 +115,8 @@ export const DescriptionBox = ({
             sx={[
               {
                 mt: "auto",
+                // the description a little see-through, under the name
+                opacity: 0.8,
                 transition: ".3s",
                 "&::-webkit-scrollbar": {
                   display: "none",

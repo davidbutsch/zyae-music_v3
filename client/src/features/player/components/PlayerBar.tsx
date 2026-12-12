@@ -1,7 +1,9 @@
 import { env } from "@/config";
+import { downloadTrack } from "@/utils";
 import { ArtistLink, ArtistText } from "@/features/artists";
 import {
   Box,
+  Button,
   Stack,
   Typography,
   darken,
@@ -16,10 +18,15 @@ import {
   Spinner,
 } from "@/components";
 import { MenuHeader, OptionItem, OptionsList } from "@/features/menus";
-import React, { useEffect, useRef, useState } from "react";
-import { Track, TracksList } from "@/features/tracks";
-import { addToQueue, setPlayback, skipForward } from "@/stores";
-import { useAddToPlaylist, useRemoveFromPlaylist } from "@/features/playlists";
+import React, { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { Track } from "@/features/tracks";
+import {
+  addToQueue,
+  setPlayback,
+  skipBackward,
+  skipForward,
+} from "@/stores";
+import { PlaylistPicker } from "@/features/playlists/components/PlaylistPicker";
 import {
   useAppDispatch,
   useAppNavigate,
@@ -29,13 +36,18 @@ import {
 
 import { PlayerControls } from "./PlayerControls";
 import { PlayerSlider } from "./PlayerSlider";
+import { LyricsView } from "./LyricsView";
+import { QueueList } from "./QueueList";
+import { useLyrics, useRadio } from "../hooks";
 import { Video } from ".";
 import { colors } from "@/styles";
-import { generateMeshGradient } from "@/utils/generateMeshGradient";
+import { SongGradient, mixHex } from "./SongGradient";
 import { useMenu } from "@/features/menus/hooks/useMenu";
 import { useNotification } from "@/providers";
-import { useQueue } from "..";
-import { useTrackSavedStatus } from "@/features/tracks/hooks";
+import { SaveTrackButton } from "@/features/tracks/components/SaveTrackButton";
+
+// animated background of the expanded mobile player, switched off for now
+const SHOW_SONG_GRADIENT = true;
 
 const NotPlaying = (): JSX.Element => {
   return (
@@ -99,6 +111,47 @@ const NotPlaying = (): JSX.Element => {
   );
 };
 
+// The minimized player's picture of a playing video: the expanded player's video
+// (which keeps playing while it is hidden) copied onto a small canvas each frame, so
+// the video is not loaded twice. Until it has a frame the thumbnail under it shows.
+const MiniVideo = ({ active }: { active: boolean }) => {
+  const canvasRef = useRef<HTMLCanvasElement>(null);
+
+  useEffect(() => {
+    if (!active) return;
+    let frame = 0;
+    const draw = () => {
+      const canvas = canvasRef.current;
+      const video = document.querySelector<HTMLVideoElement>("#video");
+      const ctx = canvas?.getContext("2d");
+      if (canvas && ctx) {
+        // a new song's video has no frame yet: show the thumbnail, not the last one
+        if (video && video.readyState >= 2 && video.videoWidth)
+          ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
+        else ctx.clearRect(0, 0, canvas.width, canvas.height);
+      }
+      frame = requestAnimationFrame(draw);
+    };
+    frame = requestAnimationFrame(draw);
+    return () => cancelAnimationFrame(frame);
+  }, [active]);
+
+  return (
+    <canvas
+      ref={canvasRef}
+      width={192}
+      height={108}
+      style={{
+        position: "absolute",
+        inset: 0,
+        width: "100%",
+        height: "100%",
+        objectFit: "cover",
+      }}
+    />
+  );
+};
+
 const Minimized = ({
   hidden,
   setExpanded,
@@ -108,10 +161,17 @@ const Minimized = ({
 }): JSX.Element => {
   const dispatch = useAppDispatch();
 
-  const { queue, activeQueueIndex, isPlaying, loadingAudio } = useAppSelector(
-    (state) => state.player
-  );
+  const { queue, activeQueueIndex, isPlaying, loadingAudio, loadingVideo } =
+    useAppSelector((state) => state.player);
   const playing = queue[activeQueueIndex];
+  // videos have wide thumbnails; songs square ones
+  const isVideo =
+    !!playing &&
+    parseInt(playing.thumbnails[0].height) /
+      parseInt(playing.thumbnails[0].width) !==
+      1;
+  // the audio plays, the video is still on its way: the cover pulses
+  const videoPending = isVideo && loadingVideo && !loadingAudio;
 
   if (playing)
     return (
@@ -137,6 +197,9 @@ const Minimized = ({
             width: "fit-content",
             borderRadius: 1 / 4,
             overflow: "hidden",
+            animation: videoPending
+              ? "coverPulse 1.6s ease-in-out infinite"
+              : "none",
           }}
         >
           {loadingAudio && (
@@ -170,6 +233,7 @@ const Minimized = ({
               height: 48,
             }}
           />
+          {isVideo && <MiniVideo active={!hidden} />}
         </Box>
 
         <Stack
@@ -260,19 +324,11 @@ const OptionsButton = ({
 
   const trackOptionsMenu = useMenu();
   const artistsMenu = useMenu();
-
-  const user = useAppSelector((state) => state.user);
-  const addToPlaylistMutation = useAddToPlaylist(user?.tracksId!);
-  const removeFromPlaylistMutation = useRemoveFromPlaylist(user?.tracksId!);
-  const saved = useTrackSavedStatus(track?.id);
+  const playlistMenu = useMenu();
+  // the playlist drawer opens next to this button once this menu has closed
+  const buttonRef = useRef<HTMLButtonElement>(null);
 
   const { setNotification } = useNotification();
-
-  const { playQueue, status } = useQueue();
-
-  useEffect(() => {
-    if (status == "success") dispatch(skipForward());
-  }, [status]);
 
   const closePlayer = () => setTimeout(() => setExpanded(false), 0);
 
@@ -288,24 +344,12 @@ const OptionsButton = ({
 
   const trackOptions: OptionItem[] = [
     {
-      icon: saved ? "zi-saved-solid" : "zi-save",
-      title: saved ? "Remove from Saved Tracks" : "Add to Saved Tracks",
-      onClick: () => {
-        if (track)
-          if (saved) removeFromPlaylistMutation.mutate(track?.id);
-          else addToPlaylistMutation.mutate(track);
-      },
-      disabled: !Boolean(track),
-    },
-    {
       icon: "zi-save",
       title: "Add to playlist",
       onClick: () => {
-        setNotification({
-          message: "Not implemented",
-          icon: "fi-rr-exclamation",
-        });
+        if (buttonRef.current) playlistMenu.openAt(buttonRef.current);
       },
+      disabled: !Boolean(track),
     },
     {
       icon: "fi-rr-plus",
@@ -318,17 +362,6 @@ const OptionsButton = ({
           });
           dispatch(addToQueue([track]));
         }
-      },
-    },
-    {
-      icon: "fi-rr-sparkles",
-      title: "Play similar tracks",
-      onClick: () => {
-        setNotification({
-          message: "Loading similar tracks",
-          thumbnail: track?.thumbnails[0].url,
-        });
-        playQueue(track);
       },
     },
     {
@@ -352,7 +385,7 @@ const OptionsButton = ({
       icon: "fi-rr-download",
       title: "Download",
       onClick: () => {
-        window.open(`${env.API_URL}/tracks/${track?.id}/download`);
+        downloadTrack(track);
       },
     },
     {
@@ -393,19 +426,48 @@ const OptionsButton = ({
       >
         <OptionsList variant="sheet" items={trackOptions} />
       </trackOptionsMenu.Element>
-      <IconButton sx={{ ml: -1, mr: 2 }} onClick={trackOptionsMenu.open}>
-        <FontIcon icon="zi-share" size={24} sx={{ transition: "3s" }} />
+      <PlaylistPicker track={track} menu={playlistMenu} />
+      <IconButton
+        ref={buttonRef}
+        size="large"
+        onClick={trackOptionsMenu.open}
+      >
+        <FontIcon
+          icon="fi-rr-menu-dots-vertical"
+          size={22}
+          sx={{ transition: "color 3s" }}
+        />
       </IconButton>
     </>
   );
 };
 
+// the album art's size and gap when it sits beside the title (lyrics view)
+const ART_SMALL = 52;
+const ART_GAP = 12;
+// one motion for everything that moves between the artwork and lyrics views
+const VIEW_TRANSITION = ".55s cubic-bezier(.3, .9, .3, 1)";
+
+type PlayerView = "player" | "queue" | "lyrics";
+
 const TrackDetails = ({
   playing,
   setExpanded,
+  artBeside,
+  rowRef,
+  textRef,
+  outgoing,
+  outgoingTextRef,
 }: {
   playing: Track;
   setExpanded: React.Dispatch<React.SetStateAction<boolean>>;
+  // makes room on the left for the album art (lyrics view)
+  artBeside: boolean;
+  rowRef: React.RefObject<HTMLDivElement>;
+  // the title and artists, and the previous track's while they slide out (see Player)
+  textRef: React.RefObject<HTMLDivElement>;
+  outgoing: OutgoingArt | null;
+  outgoingTextRef: React.RefObject<HTMLDivElement>;
 }) => {
   const navigate = useAppNavigate();
 
@@ -435,113 +497,619 @@ const TrackDetails = ({
   }
   `;
 
-  const user = useAppSelector((state) => state.user);
-  const addToPlaylistMutation = useAddToPlaylist(user?.tracksId!);
-  const removeFromPlaylistMutation = useRemoveFromPlaylist(user?.tracksId!);
-
-  const saved = useTrackSavedStatus(playing.id);
-
   return (
-    <Stack direction="row" alignItems="center">
-      <OptionsButton track={playing} setExpanded={setExpanded} />
+    <Stack
+      direction="row"
+      alignItems="center"
+      ref={rowRef}
+      sx={{ minHeight: ART_SMALL }}
+    >
+      {/* the space the album art moves into; the art itself is drawn by Player */}
+      <Box
+        sx={{
+          flexShrink: 0,
+          width: artBeside ? ART_SMALL + ART_GAP : 0,
+          transition: `width ${VIEW_TRANSITION}`,
+        }}
+      />
       <Box
         sx={{
           mx: "-12px",
           px: "12px",
 
+          position: "relative",
           flexGrow: 1,
+          minWidth: 0,
 
-          textAlign: "center",
+          textAlign: "left",
 
           overflow: "hidden",
-          mask: "linear-gradient(90deg, transparent, #000 5%, #000 95%, transparent)",
+          mask: "linear-gradient(90deg, transparent, #000 12px, #000 95%, transparent)",
         }}
       >
-        <Typography
-          fontWeight={500}
-          fontSize={24}
-          ref={titleRef}
-          sx={{
-            whiteSpace: "nowrap",
-            ...(titleWidth > (titleRef.current?.clientWidth || 0) && {
-              animation: `${titleSlider} ${
-                ((titleRef.current?.clientWidth || 0) - titleWidth - 24) *
-                -0.06985755607
-              }s linear infinite`,
-            }),
-          }}
-          onClick={() => {
-            if (playing.album) {
-              navigate(`../album/${playing.album?.id}`);
-              setExpanded(false);
-            }
-          }}
-        >
-          {playing.title}
-        </Typography>
-        <Typography
-          sx={{
-            opacity: 0.7,
-          }}
-          onClick={() => setExpanded(false)}
-        >
-          <ArtistLink artists={playing.artists} />
-        </Typography>
+        {outgoing && (
+          <div
+            key={outgoing.key}
+            ref={outgoingTextRef}
+            style={{
+              position: "absolute",
+              top: 0,
+              left: 12,
+              right: 12,
+              pointerEvents: "none",
+            }}
+          >
+            <Typography fontWeight={500} fontSize={24} noWrap>
+              {outgoing.track.title}
+            </Typography>
+            <Typography noWrap sx={{ opacity: 0.7 }}>
+              <ArtistText artists={outgoing.track.artists} />
+            </Typography>
+          </div>
+        )}
+        <div key={playing.id} ref={textRef}>
+          <Typography
+            fontWeight={500}
+            fontSize={24}
+            ref={titleRef}
+            sx={{
+              whiteSpace: "nowrap",
+              ...(titleWidth > (titleRef.current?.clientWidth || 0) && {
+                animation: `${titleSlider} ${
+                  ((titleRef.current?.clientWidth || 0) - titleWidth - 24) *
+                  -0.06985755607
+                }s linear infinite`,
+              }),
+            }}
+            onClick={() => {
+              if (playing.album) {
+                navigate(`../album/${playing.album?.id}`);
+                setExpanded(false);
+              }
+            }}
+          >
+            {playing.title}
+          </Typography>
+          <Typography
+            noWrap
+            sx={{
+              opacity: 0.7,
+            }}
+            onClick={() => setExpanded(false)}
+          >
+            <ArtistLink artists={playing.artists} />
+          </Typography>
+        </div>
       </Box>
-      <IconButton
+      <SaveTrackButton
+        track={playing}
+        iconSize={24}
         sx={{
           mr: -1,
           ml: 2,
         }}
-        onClick={() => {
-          console.log(playing);
-
-          if (!user?.tracksId) alert("u need to log in to do that");
-          else if (!saved) addToPlaylistMutation.mutate(playing);
-          else removeFromPlaylistMutation.mutate(playing.id);
-        }}
-      >
-        <FontIcon
-          icon={saved ? "zi-saved-solid" : "zi-save"}
-          size={24}
-          sx={{ transition: "3s" }}
-        />
-      </IconButton>
+        iconSx={{ transition: "3s" }}
+      />
     </Stack>
   );
+};
+
+type ArtLayout = {
+  // the big artwork, centred in the art area
+  left: number;
+  top: number;
+  size: number;
+  // the small artwork, beside the title
+  smallLeft: number;
+  smallTop: number;
+};
+
+// The row under the controls: plain icons, and a glass circle around the one whose
+// view is open (the same glass as translucent buttons elsewhere).
+const BarButton = ({
+  icon,
+  activeIcon,
+  active = false,
+  disabled,
+  onClick,
+  children,
+}: {
+  icon?: string;
+  activeIcon?: string;
+  active?: boolean;
+  disabled?: boolean;
+  onClick: () => void;
+  children?: React.ReactNode;
+}) => (
+  <IconButton
+    variant={active ? "translucent" : "default"}
+    disabled={disabled}
+    onClick={onClick}
+  >
+    {children || (
+      <FontIcon icon={active && activeIcon ? activeIcon : icon!} size={18} />
+    )}
+  </IconButton>
+);
+
+// a check that pops in over the Radio icon once the radio has started
+const checkPop = keyframes`
+  0% { transform: scale(0); opacity: 0; }
+  60% { transform: scale(1.35); opacity: 1; }
+  100% { transform: scale(1); opacity: 1; }
+`;
+// how long the check stays before the tower icon comes back
+const RADIO_CHECK_MS = 1500;
+
+// Starts the playing track's radio: the track keeps playing, and its radio (a
+// playlist of songs like it) goes on after it; a spinner shows while it is made,
+// then a check pops up briefly once it has started.
+const RadioButton = ({ track }: { track: Track }) => {
+  const { startRadio, loading } = useRadio();
+  const [started, setStarted] = useState(false);
+
+  useEffect(() => {
+    if (!started) return;
+    const timeout = setTimeout(() => setStarted(false), RADIO_CHECK_MS);
+    return () => clearTimeout(timeout);
+  }, [started]);
+
+  return (
+    <Button
+      variant="translucent"
+      size="small"
+      disabled={loading}
+      sx={{ px: 1.5, gap: 0.75, ml: 1, fontSize: 13 }}
+      onClick={async () => {
+        if (await startRadio(track)) setStarted(true);
+      }}
+    >
+      {loading ? (
+        <Spinner size={14} />
+      ) : started ? (
+        <FontIcon
+          icon="fi-rr-check"
+          size={14}
+          sx={{ animation: `${checkPop} 300ms ease-out` }}
+        />
+      ) : (
+        <FontIcon icon="fi-rr-broadcast-tower" size={14} />
+      )}
+      Radio
+    </Button>
+  );
+};
+
+// a drag only counts as a swipe (or as pulling the card down) past this many pixels;
+// BottomBar uses the same rule, so a gesture is only ever one of the two
+const AXIS_LOCK_PX = 10;
+// how the outgoing artwork leaves and the next one arrives when the track changes
+const SLIDE_MS = 450;
+const SLIDE_EASING = "cubic-bezier(.25, .8, .3, 1)";
+// the title and artists move a shorter way than the artwork, fading
+const TEXT_SLIDE_PX = 90;
+const TEXT_DRAG_FACTOR = 0.35;
+
+type OutgoingArt = {
+  key: number;
+  src: string;
+  track: Track;
+  // 1: the next track (art leaves to the left), -1: the previous one
+  dir: number;
+  // where it already is, when a swipe started the change
+  from: number;
 };
 
 const Player = ({
   hidden,
   setExpanded,
+  view,
+  setView,
 }: {
   hidden: Boolean;
   setExpanded: React.Dispatch<React.SetStateAction<boolean>>;
+  view: PlayerView;
+  setView: React.Dispatch<React.SetStateAction<PlayerView>>;
 }) => {
-  const { queue, activeQueueIndex, loadingAudio } = useAppSelector(
-    (state) => state.player
-  );
+  const dispatch = useAppDispatch();
+
+  const { queue, activeQueueIndex, loadingAudio, loadingVideo } =
+    useAppSelector((state) => state.player);
   const playing = queue[activeQueueIndex];
+
+  const { data: lyrics, isInitialLoading: lyricsLoading } = useLyrics(
+    playing?.id
+  );
+  const hasLyrics = lyrics?.state === "synced" || lyrics?.state === "plain";
+  // While the next song's lyrics load, the lyrics view stays as it is instead of
+  // bringing the artwork back for a moment; a song without lyrics shows its artwork.
+  const lyricsOpen = view === "lyrics" && (hasLyrics || lyricsLoading);
+  const showLyrics = lyricsOpen && hasLyrics;
+  const showQueue = view === "queue";
+
+  // the last view opened beside the player: tapping the artwork goes back to it
+  const lastSideView = useRef<"lyrics" | "queue">("lyrics");
+  if (view !== "player") lastSideView.current = view;
+
+  // the queue list is only built once it is first opened, then kept for the fades
+  const [queueMounted, setQueueMounted] = useState(false);
+  const queueScrollerRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (showQueue) setQueueMounted(true);
+  }, [showQueue]);
+  // opening the queue starts at the top, wherever it was left
+  useLayoutEffect(() => {
+    if (showQueue && !hidden && queueScrollerRef.current)
+      queueScrollerRef.current.scrollTop = 0;
+  }, [showQueue, hidden]);
+
+  const rootRef = useRef<HTMLDivElement>(null);
+  const areaRef = useRef<HTMLDivElement>(null);
+  const rowRef = useRef<HTMLDivElement>(null);
+  const [layout, setLayout] = useState<ArtLayout | null>(null);
+
+  // The artwork is one element that moves between the two spots with a transform
+  // (cheap for the GPU, never re-laid out), so both spots are measured here.
+  useLayoutEffect(() => {
+    const measure = () => {
+      const root = rootRef.current?.getBoundingClientRect();
+      const area = areaRef.current?.getBoundingClientRect();
+      const row = rowRef.current?.getBoundingClientRect();
+      if (!root || !area || !row) return;
+
+      const size = Math.min(area.width, area.height, window.innerHeight * 0.45);
+      const next: ArtLayout = {
+        left: area.left - root.left + (area.width - size) / 2,
+        top: area.top - root.top + (area.height - size) / 2,
+        size,
+        smallLeft: row.left - root.left,
+        smallTop: row.top - root.top + (row.height - ART_SMALL) / 2,
+      };
+
+      setLayout((prev) =>
+        prev &&
+        (Object.keys(next) as (keyof ArtLayout)[]).every(
+          (key) => Math.abs(prev[key] - next[key]) < 0.5
+        )
+          ? prev
+          : next
+      );
+    };
+
+    measure();
+    const observer = new ResizeObserver(measure);
+    [rootRef, areaRef, rowRef].forEach(
+      (ref) => ref.current && observer.observe(ref.current)
+    );
+    return () => observer.disconnect();
+  }, []);
+
+  const isVideo =
+    !!playing &&
+    parseInt(playing.thumbnails[0].height) /
+      parseInt(playing.thumbnails[0].width) !==
+      1;
+  const artBeside = lyricsOpen || showQueue || isVideo;
+  // the audio plays, the video is still on its way: the cover pulses
+  const videoPending = isVideo && loadingVideo && !loadingAudio;
+  const artSrc = playing?.thumbnails[playing.thumbnails.length - 1].url;
+
+  // --- changing tracks: the artwork slides out and the next one slides in ---
+
+  const cardRef = useRef<HTMLDivElement>(null);
+  const outgoingRef = useRef<HTMLDivElement>(null);
+  const [outgoing, setOutgoing] = useState<OutgoingArt | null>(null);
+  const textRef = useRef<HTMLDivElement>(null);
+  const outgoingTextRef = useRef<HTMLDivElement>(null);
+  const previous = useRef<{
+    track: Track;
+    index: number;
+    src: string;
+  } | null>(null);
+  // the offset a swipe left the artwork at, for the slide to continue from
+  const releasedAt = useRef(0);
+
+  useLayoutEffect(() => {
+    if (!playing) return;
+    const prev = previous.current;
+    previous.current = { track: playing, index: activeQueueIndex, src: artSrc };
+    const from = releasedAt.current;
+    releasedAt.current = 0;
+
+    // only a visible artwork slides (not while closed, nor for music videos)
+    if (!prev || prev.track.id === playing.id || hidden || !layout) return;
+
+    setOutgoing({
+      key: Date.now(),
+      src: prev.src,
+      track: prev.track,
+      dir: activeQueueIndex >= prev.index ? 1 : -1,
+      from,
+    });
+  }, [playing?.id]);
+
+  // runs before the frame is painted, so neither artwork is ever seen out of place
+  useLayoutEffect(() => {
+    if (!outgoing || !layout) return;
+
+    // the big artwork leaves the screen; the small one only moves a little, fading
+    const small = artBeside;
+    const distance = layout.size * (small ? 0.6 : 1.15);
+    const options = { duration: SLIDE_MS, easing: SLIDE_EASING };
+
+    const leaving = outgoingRef.current?.animate(
+      [
+        { transform: `translateX(${outgoing.from}px)`, opacity: 1 },
+        {
+          transform: `translateX(${-outgoing.dir * distance}px)`,
+          opacity: small ? 0 : 1,
+        },
+      ],
+      { ...options, fill: "forwards" }
+    );
+    cardRef.current?.animate(
+      [
+        {
+          transform: `translateX(${outgoing.dir * distance}px)`,
+          opacity: small ? 0 : 1,
+        },
+        { transform: "translateX(0px)", opacity: 1 },
+      ],
+      options
+    );
+
+    const key = outgoing.key;
+    const done = () => setOutgoing((o) => (o?.key === key ? null : o));
+    // the title and artists: the old ones leave with the artwork, the new ones follow it
+    const textFrom = outgoing.from * TEXT_DRAG_FACTOR;
+    outgoingTextRef.current?.animate(
+      [
+        { transform: `translateX(${textFrom}px)`, opacity: 1 - Math.min(Math.abs(textFrom) / TEXT_SLIDE_PX, 1) },
+        { transform: `translateX(${-outgoing.dir * TEXT_SLIDE_PX}px)`, opacity: 0, offset: 0.6 },
+        { transform: `translateX(${-outgoing.dir * TEXT_SLIDE_PX}px)`, opacity: 0 },
+      ],
+      { ...options, fill: "forwards" }
+    );
+    textRef.current?.animate(
+      [
+        { transform: `translateX(${outgoing.dir * TEXT_SLIDE_PX}px)`, opacity: 0 },
+        { transform: `translateX(${outgoing.dir * TEXT_SLIDE_PX * 0.6}px)`, opacity: 0, offset: 0.2 },
+        { transform: "translateX(0px)", opacity: 1 },
+      ],
+      options
+    );
+
+    if (leaving) leaving.onfinish = done;
+    else done();
+  }, [outgoing?.key]);
+
+  // the artwork of the tracks either side, so a skip slides in a loaded image
+  useEffect(() => {
+    [queue[activeQueueIndex - 1], queue[activeQueueIndex + 1]].forEach(
+      (track) => {
+        if (track)
+          new Image().src = track.thumbnails[track.thumbnails.length - 1].url;
+      }
+    );
+  }, [queue, activeQueueIndex]);
+
+  // --- swiping the artwork for the next or previous track ---
+
+  const swipe = useRef<{
+    x: number;
+    y: number;
+    axis: "x" | "y" | null;
+    dx: number;
+    // recent positions, for the speed of the flick on release
+    trail: { x: number; t: number }[];
+  } | null>(null);
+
+  const canSwipe = view === "player" && !isVideo && !hidden && !!layout;
+
+  const onTouchStart = (e: React.TouchEvent) => {
+    if (!canSwipe || e.touches.length > 1) return;
+    const { clientX: x, clientY: y } = e.touches[0];
+    swipe.current = { x, y, axis: null, dx: 0, trail: [{ x, t: e.timeStamp }] };
+  };
+
+  const onTouchMove = (e: React.TouchEvent) => {
+    const s = swipe.current;
+    const card = cardRef.current;
+    if (!s || !card) return;
+
+    const { clientX, clientY } = e.touches[0];
+    const dx = clientX - s.x;
+    const dy = clientY - s.y;
+
+    if (!s.axis) {
+      if (Math.hypot(dx, dy) < AXIS_LOCK_PX) return;
+      s.axis = Math.abs(dx) > Math.abs(dy) ? "x" : "y";
+    }
+    // a downward drag belongs to the card, which closes the player
+    if (s.axis === "y") return;
+
+    // resists past the first or last track
+    const blocked =
+      (dx > 0 && activeQueueIndex === 0) ||
+      (dx < 0 && activeQueueIndex >= queue.length - 1);
+    s.dx = blocked ? dx / 4 : dx;
+
+    s.trail.push({ x: clientX, t: e.timeStamp });
+    if (s.trail.length > 5) s.trail.shift();
+
+    card.style.transform = `translateX(${s.dx}px)`;
+    if (textRef.current) {
+      const textX = s.dx * TEXT_DRAG_FACTOR;
+      textRef.current.style.transform = `translateX(${textX}px)`;
+      textRef.current.style.opacity = String(
+        1 - Math.min(Math.abs(textX) / TEXT_SLIDE_PX, 1)
+      );
+    }
+  };
+
+  // a swipe of the artwork must not also count as tapping it
+  const swipedAt = useRef(0);
+
+  const onTouchEnd = () => {
+    const s = swipe.current;
+    swipe.current = null;
+    if (s?.axis) swipedAt.current = Date.now();
+    const card = cardRef.current;
+    if (!s || s.axis !== "x" || !card || !layout) return;
+
+    const first = s.trail[0];
+    const last = s.trail[s.trail.length - 1];
+    const velocity = (last.x - first.x) / Math.max(last.t - first.t, 1); // px/ms
+
+    const dir = s.dx < 0 ? 1 : -1;
+    const available =
+      dir === 1 ? activeQueueIndex < queue.length - 1 : activeQueueIndex > 0;
+    const far = Math.abs(s.dx) > layout.size * 0.3;
+    const flicked =
+      Math.abs(velocity) > 0.4 &&
+      Math.abs(s.dx) > 30 &&
+      Math.sign(velocity) === Math.sign(s.dx);
+
+    card.style.transform = "";
+    const text = textRef.current;
+    if (text) {
+      text.style.transform = "";
+      text.style.opacity = "";
+    }
+
+    if (available && (far || flicked)) {
+      const audio = document.querySelector<HTMLAudioElement>("#audio");
+      // at the start of the song, so going back means the previous track
+      if (audio) audio.currentTime = 0;
+      releasedAt.current = s.dx;
+      dispatch(dir === 1 ? skipForward() : skipBackward());
+      return;
+    }
+
+    // not far enough: back into place
+    card.animate(
+      [{ transform: `translateX(${s.dx}px)` }, { transform: "translateX(0px)" }],
+      { duration: 300, easing: SLIDE_EASING }
+    );
+    const textX = s.dx * TEXT_DRAG_FACTOR;
+    text?.animate(
+      [
+        {
+          transform: `translateX(${textX}px)`,
+          opacity: 1 - Math.min(Math.abs(textX) / TEXT_SLIDE_PX, 1),
+        },
+        { transform: "translateX(0px)", opacity: 1 },
+      ],
+      { duration: 300, easing: SLIDE_EASING }
+    );
+  };
 
   if (!playing) return;
 
-  const isVideo =
-    parseInt(playing.thumbnails[0].height) /
-      parseInt(playing.thumbnails[0].width) !==
-    1;
+  // Artwork transform: centred and big, beside the title, or shrunk away while the
+  // player is closed (the original grow-in effect). Always the same function list,
+  // so the browser can interpolate between any two of them.
+  let artTransform = "translate(0px, 0px) scale(1)";
+  let artRadius = 20;
+  let artShadow = "0 0 64px 16px rgba(0, 0, 0, .24)";
+  if (layout) {
+    const smallScale = ART_SMALL / layout.size;
+    const besideTitle = `translate(${layout.smallLeft - layout.left}px, ${
+      layout.smallTop - layout.top
+    }px) scale(${smallScale})`;
+
+    if (hidden) artTransform = "translate(0px, 0px) scale(0)";
+    // music videos play in the art area, so their thumbnail only ever sits small
+    else if (artBeside) {
+      artTransform = besideTitle;
+      // keep the small artwork's corners at 8px despite the scaling
+      artRadius = 8 / smallScale;
+      // a shadow in proportion to the small artwork; this one is scaled down with it,
+      // so it is given at the size it should appear divided by the scale
+      artShadow = `0 ${2 / smallScale}px ${8 / smallScale}px 0 rgba(0, 0, 0, .18)`;
+    }
+  }
+  const artVisible = !!layout && (!isVideo || lyricsOpen || showQueue);
+  const smallSpinner = !!loadingAudio && artBeside && artVisible && !hidden;
+
+  // Tapping the artwork switches between the player and the last view beside it.
+  // The artwork lets touches through to the swipe below it, so the tap is found
+  // by where it landed.
+  const onArtClick = (e: React.MouseEvent) => {
+    const card = cardRef.current;
+    if (!card || !artVisible || hidden) return;
+    if (Date.now() - swipedAt.current < 400) return;
+
+    const r = card.getBoundingClientRect();
+    if (
+      e.clientX < r.left ||
+      e.clientX > r.right ||
+      e.clientY < r.top ||
+      e.clientY > r.bottom
+    )
+      return;
+
+    if (lyricsOpen || showQueue) setView("player");
+    else
+      setView(
+        lastSideView.current === "lyrics" && !hasLyrics && !lyricsLoading
+          ? "queue"
+          : lastSideView.current
+      );
+  };
+
+  const cardStyle: React.CSSProperties = {
+    position: "absolute",
+    inset: 0,
+    overflow: "hidden",
+    borderRadius: artRadius,
+    boxShadow: artShadow,
+    background: "rgba(255, 255, 255, .08)",
+    transition: `border-radius ${VIEW_TRANSITION}, box-shadow ${VIEW_TRANSITION}`,
+  };
+  // a plain image: a remounted ProgressiveImage would fade in from nothing mid-slide
+  const imageStyle: React.CSSProperties = {
+    width: "100%",
+    height: "100%",
+    objectFit: "cover",
+    display: "block",
+  };
+
+  // the lyrics and the queue fade in once the artwork has mostly moved out of the way
+  // A hidden panel is also made invisible once it has faded: the two are stacked,
+  // and some browsers (iOS Safari) scroll one under a finger despite pointer-events.
+  const panelStyle = (shown: boolean): React.CSSProperties => ({
+    opacity: shown ? 1 : 0,
+    visibility: shown ? "visible" : "hidden",
+    transition: shown
+      ? "opacity .35s ease .2s, visibility 0s"
+      : "opacity .2s ease, visibility 0s .2s",
+    pointerEvents: shown ? "auto" : "none",
+  });
 
   return (
-    <Stack height="100%" justifyContent="space-around">
+    <Stack
+      ref={rootRef}
+      onClick={onArtClick}
+      sx={{ position: "relative", flex: 1, minHeight: 0, pt: 2 }}
+    >
       <Box
+        ref={areaRef}
+        onTouchStart={onTouchStart}
+        onTouchMove={onTouchMove}
+        onTouchEnd={onTouchEnd}
+        onTouchCancel={onTouchEnd}
         sx={{
           position: "relative",
-          height: "50vh",
+          flex: "1 1 0",
+          minHeight: 0,
+          mb: 2,
           display: "flex",
           justifyContent: "center",
           alignItems: "center",
         }}
       >
-        {loadingAudio && (
+        {loadingAudio && !artBeside && (
           <DelayFade
             in={!!loadingAudio}
             delay={1000}
@@ -588,154 +1156,171 @@ const Player = ({
             )}
           </DelayFade>
         )}
-        {isVideo ? (
+        {isVideo && (
           <Video
             sx={{
               position: "absolute",
-              height: "40vh",
-
-              mask: "linear-gradient(transparent, #fff 30%, #fff 70%, transparent)",
-            }}
-          />
-        ) : (
-          <ProgressiveImage
-            src={playing.thumbnails[playing.thumbnails.length - 1].url}
-            sx={{
-              maxWidth: "min(100%, 45vh)",
-              borderRadius: 1,
-              boxShadow: "0 0 64px 16px rgba(0, 0, 0, .24)",
-              transform: `scale(${hidden ? "0" : 1})`,
-              transformOrigin: "left top",
-              willChange: "auto",
-              transition: "height 0s, all .3s",
-              ...(loadingAudio && {
-                filter: "brightness(25%)",
-                transitionDelay: "filter 1s",
-              }),
+              // the whole screen width: out through the player's padding (p: 3)
+              left: (theme) => theme.spacing(-3),
+              width: (theme) => `calc(100% + ${theme.spacing(6)})`,
+              maxHeight: "100%",
+              display: "flex",
+              justifyContent: "center",
+              opacity: lyricsOpen || showQueue ? 0 : 1,
+              transition: `opacity ${VIEW_TRANSITION}`,
+              pointerEvents: lyricsOpen || showQueue ? "none" : "auto",
             }}
           />
         )}
-      </Box>
-      <Box>
-        <TrackDetails playing={playing} setExpanded={setExpanded} />
-        <PlayerSlider sx={{ mt: 1, mb: 1.5 }} />
-        <PlayerControls />
-      </Box>
-    </Stack>
-  );
-};
-
-const Queue = ({
-  setView,
-}: {
-  setView: React.Dispatch<React.SetStateAction<"player" | "queue">>;
-}) => {
-  // bad code
-  // const audioTime = useAudioCurrentTime(1000);
-
-  const dispatch = useAppDispatch();
-
-  const { queue, activeQueueIndex, isPlaying } = useAppSelector(
-    (state) => state.player
-  );
-  const playing = queue[activeQueueIndex];
-
-  return (
-    <>
-      <Box
-        id="queueScroller"
-        sx={{
-          pt: 3,
-
-          height: "calc(100% - 114px) !important",
-
-          overflowY: "scroll",
-
-          mask: "linear-gradient(transparent 0%, #fff 5%, #fff 85%, transparent)",
-        }}
-      >
-        <TracksList
-          tracks={queue.slice(
-            queue.findIndex((track) => track.id == playing.id) + 1
-          )}
-        />
-      </Box>
-      <Box
-        onClick={() => setView("player")}
-        sx={{
-          position: "absolute",
-          bottom: "calc(env(safe-area-inset-bottom) + 16px)",
-
-          p: 2,
-
-          display: "flex",
-          alignItems: "center",
-
-          height: "88px",
-          width: "calc(100% - 48px)",
-          borderRadius: 1 / 1.5,
-
-          overflow: "hidden",
-          transition: "3s",
-
-          ":before": {
-            content: "''",
-            top: 0,
-            left: 0,
-            right: 0,
-            bottom: 0,
-            backdropFilter: "blur(24px)",
-
-            mask: "linear-gradient(transparent, #fff)",
-          },
-        }}
-      >
-        <ProgressiveImage
-          src={playing.thumbnails[0].url}
-          width={56}
-          sx={{ borderRadius: 1 / 4 }}
-        />
-        <Stack
-          width="100%"
-          direction="row"
-          justifyContent="space-between"
-          alignItems="center"
-          sx={{
-            overflow: "hidden",
-          }}
-        >
+        {hasLyrics && (
+          <LyricsView
+            lyrics={lyrics}
+            active={!!showLyrics && !hidden}
+            style={panelStyle(!!showLyrics)}
+          />
+        )}
+        {queueMounted && (
           <Box
+            id="queueScroller"
+            ref={queueScrollerRef}
+            // scrolls itself: the player card does not treat drags here as pulling it down
+            data-no-drag
+            style={panelStyle(showQueue)}
             sx={{
-              ml: 1.5,
-              overflow: "hidden",
-              "*": {
-                overflow: "hidden",
-                textOverflow: "ellipsis",
-                whiteSpace: "nowrap",
-              },
+              position: "absolute",
+              inset: 0,
+              overflowY: "auto",
+              scrollbarWidth: "none",
+              overscrollBehavior: "contain",
+              // full width for the fades; the songs line up with the controls
+              mx: -3,
+              px: 3,
+              mask: "linear-gradient(transparent, #000 5%, #000 88%, transparent)",
             }}
           >
-            <Typography fontWeight={500}>{playing.title}</Typography>
-            <Typography fontSize={14} sx={{ opacity: 0.7 }}>
-              <ArtistText artists={playing.artists} />
-            </Typography>
+            <Box sx={{ pt: 1, pb: 6 }}>
+              <QueueList scrollerRef={queueScrollerRef} />
+            </Box>
           </Box>
-          <Stack
-            direction="row"
-            alignItems="center"
-            justifyContent="right"
-            onClick={(e) => e.stopPropagation()}
+        )}
+      </Box>
+      {/* the album art, positioned over both spots (see the layout above) */}
+      {layout && (
+        <Box
+          style={{
+            left: layout.left,
+            top: layout.top,
+            width: layout.size,
+            height: layout.size,
+            transform: artTransform,
+            opacity: artVisible ? 1 : 0,
+          }}
+          sx={{
+            position: "absolute",
+            zIndex: 1,
+            transformOrigin: "left top",
+            willChange: "transform",
+            pointerEvents: "none",
+            transition: `transform ${VIEW_TRANSITION}, opacity .3s, filter .3s`,
+            ...(loadingAudio && {
+              filter: "brightness(25%)",
+            }),
+          }}
+        >
+          {outgoing && (
+            <div key={outgoing.key} ref={outgoingRef} style={cardStyle}>
+              <img src={outgoing.src} style={imageStyle} alt="" />
+            </div>
+          )}
+          <div
+            key={playing.id}
+            ref={cardRef}
+            style={{
+              ...cardStyle,
+              animation: videoPending
+                ? "coverPulse 1.6s ease-in-out infinite"
+                : "none",
+            }}
           >
-            <IconButton
-              disableRipple
-              onClick={() => dispatch(setPlayback(!isPlaying))}
-            >
-              <FontIcon icon={isPlaying ? "zi-pause" : "zi-play"} size={30} />
-            </IconButton>
+            <img src={artSrc} style={imageStyle} alt="" />
+          </div>
+        </Box>
+      )}
+      {/* loading, while the artwork sits small beside the title (the big one has its own) */}
+      {layout && (
+        <div
+          style={{
+            position: "absolute",
+            left: layout.smallLeft,
+            top: layout.smallTop,
+            width: ART_SMALL,
+            height: ART_SMALL,
+            zIndex: 2,
+            display: "flex",
+            alignItems: "center",
+            justifyContent: "center",
+            pointerEvents: "none",
+            opacity: smallSpinner ? 1 : 0,
+            transition: "opacity .3s",
+          }}
+        >
+          {smallSpinner && <Spinner size={20} />}
+        </div>
+      )}
+      <Box>
+        <TrackDetails
+          playing={playing}
+          setExpanded={setExpanded}
+          // a music video has no artwork beside the title, only with lyrics or the queue
+          artBeside={lyricsOpen || showQueue}
+          rowRef={rowRef}
+          textRef={textRef}
+          outgoing={outgoing}
+          outgoingTextRef={outgoingTextRef}
+        />
+        <PlayerSlider sx={{ mt: 1, mb: 1.5 }} />
+        <PlayerControls />
+        {/* a hairline between the playback controls and the view buttons, across
+            the whole card (out through the card's padding) */}
+        <Box
+          sx={{
+            height: "1px",
+            mt: 2,
+            mb: 1.5,
+            mx: -3,
+            bgcolor: "rgba(255, 255, 255, .1)",
+            transform: "scaleY(.5)",
+          }}
+        />
+        <Stack
+          direction="row"
+          alignItems="center"
+          // the icons line up with the shuffle and repeat buttons above
+          mx={-1}
+        >
+          <RadioButton track={playing} />
+          <Stack direction="row" alignItems="center" gap={1} ml="auto">
+            <BarButton
+              icon="fi-rr-message-quote"
+              activeIcon="fi-sr-message-quote"
+              active={lyricsOpen}
+              disabled={!hasLyrics && !lyricsLoading}
+              onClick={() =>
+                setView((prev) => (prev === "lyrics" ? "player" : "lyrics"))
+              }
+            />
+            <BarButton
+              icon="fi-rr-rectangle-list"
+              activeIcon="fi-sr-rectangle-list"
+              active={showQueue}
+              onClick={() =>
+                setView((prev) => (prev === "queue" ? "player" : "queue"))
+              }
+            />
           </Stack>
         </Stack>
       </Box>
-    </>
+    </Stack>
   );
 };
 
@@ -753,22 +1338,7 @@ const Expanded = ({
   );
   const playing = queue[activeQueueIndex];
 
-  const [meshGradient, setMeshGradient] = useState<string>();
-  const [switchActive, setSwitchActive] = useState(false);
-
-  useEffect(() => {
-    if (playing?.palette) {
-      setSwitchActive(true);
-      const mesh = generateMeshGradient(accentColors.slice(0, 5));
-      setTimeout(() => {
-        setSwitchActive(false);
-
-        setMeshGradient(mesh);
-      }, 3000);
-    }
-  }, [playing]);
-
-  const [view, setView] = useState<"queue" | "player">("player");
+  const [view, setView] = useState<PlayerView>("player");
 
   const { sortColors } = useColorSort(playing?.palette);
 
@@ -779,8 +1349,22 @@ const Expanded = ({
       parseInt(playing.thumbnails[0].width) !==
     1;
 
-  const accentColors = sortColors(["intensity", "area"]);
-  const backgroundColor = sortColors(["area"])[0];
+  const accentColors = sortColors(["intensity", "area"]).map((c) => c.hex);
+  const backgroundColor = sortColors(["area"])[0]?.hex;
+
+  // base: the cover's dominant colour, sunk towards the app background so text stays
+  // readable; waves: its most striking colours (repeated if the palette is small).
+  // While the palette is not loaded yet the gradient keeps the previous song's colours.
+  const waves = accentColors;
+  const gradientColors: [string, string, string, string] | undefined =
+    waves.length
+      ? [
+          mixHex(backgroundColor, colors.bg, isVideo ? 0.85 : 0.55),
+          waves[0 % waves.length],
+          waves[1 % waves.length],
+          waves[2 % waves.length],
+        ]
+      : undefined;
 
   return (
     <Stack
@@ -790,35 +1374,6 @@ const Expanded = ({
           height:
             "calc(100vh - env(safe-area-inset-top, 24px) - env(safe-area-inset-bottom, 24px))",
 
-          ":before": {
-            content: "''",
-            position: "absolute",
-            top: 0,
-            left: 0,
-            right: 0,
-            bottom: 0,
-            bgcolor: darken(backgroundColor?.hex || "#fff", isVideo ? 0.8 : 0),
-            zIndex: -1,
-
-            opacity: view == "queue" ? 0.15 : 0.4,
-            transition: "opacity .3s, background 1s",
-          },
-
-          ":after": {
-            content: "''",
-            position: "absolute",
-            top: 0,
-            left: "-20%",
-            right: "-20%",
-            bottom: 0,
-            backgroundImage: meshGradient,
-            backgroundRepeat: "no-repeat",
-            filter: `brightness(100%)`,
-
-            opacity: switchActive ? 0 : view == "queue" ? 0.15 : 0.4,
-            zIndex: -1,
-            transition: "opacity 3s, background 3s",
-          },
         },
         hidden
           ? {
@@ -831,16 +1386,32 @@ const Expanded = ({
             },
       ]}
     >
+      <Box
+        sx={{
+          position: "absolute",
+          inset: 0,
+          zIndex: -1,
+          // a little darker behind a music video, so the frame stands out
+          opacity: isVideo ? 0.45 : 0.55,
+        }}
+      >
+        {SHOW_SONG_GRADIENT && (
+          <SongGradient colors={gradientColors} playing={!hidden} />
+        )}
+      </Box>
       <Stack direction="row" alignItems="center" justifyContent="space-between">
-        <IconButton onClick={() => setExpanded(false)} size="large">
-          <FontIcon
-            size={24}
-            icon="zi-angle-down"
-            sx={{
-              transition: "color 3s",
-            }}
-          />
-        </IconButton>
+        {/* both sides take the same width, so the title stays centred */}
+        <Box sx={{ flex: "1 1 0", display: "flex" }}>
+          <IconButton onClick={() => setExpanded(false)} size="large">
+            <FontIcon
+              size={24}
+              icon="zi-angle-down"
+              sx={{
+                transition: "color 3s",
+              }}
+            />
+          </IconButton>
+        </Box>
         <Stack
           textAlign="center"
           onClick={() => {
@@ -854,6 +1425,8 @@ const Expanded = ({
             }
           }}
           sx={{
+            minWidth: 0,
+            maxWidth: "60%",
             overflow: "hidden",
             textOverflow: "fade",
 
@@ -874,33 +1447,22 @@ const Expanded = ({
             fontSize={14}
             sx={{
               opacity: 0.6,
-              textTransform: view == "queue" ? "inherit" : "capitalize",
+              textTransform: "capitalize",
             }}
           >
-            {view == "queue" ? "Up next" : queueSource.type}
+            {queueSource.label || queueSource.type}
           </Typography>
         </Stack>
-        <IconButton
-          variant={view == "queue" ? "translucent" : "default"}
-          size="large"
-          onClick={() =>
-            setView((prev) => (prev == "player" ? "queue" : "player"))
-          }
-        >
-          <FontIcon
-            icon="fi-rr-list"
-            size={22}
-            sx={{
-              transition: "color 3s",
-            }}
-          />
-        </IconButton>
+        <Box sx={{ flex: "1 1 0", display: "flex", justifyContent: "flex-end" }}>
+          <OptionsButton track={playing} setExpanded={setExpanded} />
+        </Box>
       </Stack>
-      {view == "player" ? (
-        <Player hidden={hidden} setExpanded={setExpanded} />
-      ) : (
-        <Queue setView={setView} />
-      )}
+      <Player
+        hidden={hidden}
+        setExpanded={setExpanded}
+        view={view}
+        setView={setView}
+      />
     </Stack>
   );
 };

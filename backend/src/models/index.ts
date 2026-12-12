@@ -9,3 +9,4 @@ export * from "./users";
 
 export * from "./genres";
 export * from "./moods";
+export * from "./recommendations";

@@ -5,6 +5,7 @@ import {
   IconButtonProps,
   ProgressiveImage,
   ShyParent,
+  ExplicitIcon,
 } from "@/components";
 
 import { TopResultItem } from "..";
@@ -81,11 +82,7 @@ export const ResultRow = ({ item, button, onClick }: ResultRow) => {
           <Typography fontWeight={500}>
             {item.head}
             {item.isExplicit && (
-              <FontIcon
-                sx={{ px: 1, display: "inline-block" }}
-                size={14}
-                icon="fi fi-rr-square-e"
-              />
+              <ExplicitIcon sx={{ px: 1 }} />
             )}
           </Typography>
           <Typography

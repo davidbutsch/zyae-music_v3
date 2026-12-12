@@ -1,4 +1,4 @@
-import { getGenre, getGenres } from "./controllers";
+import { getGenre, getGenreDiscover, getGenres, getLikedGenres } from "./controllers";
 
 import { Router } from "express";
 import { attachSession } from "@/shared/middleware";
@@ -9,6 +9,15 @@ route.get(
   "/",
   attachSession({ checkExists: false, checkExpired: false }),
   getGenres
+);
+
+// before /:params
+route.get("/liked", attachSession(), getLikedGenres);
+
+route.get(
+  "/:params/discover",
+  attachSession({ checkExists: false, checkExpired: false }),
+  getGenreDiscover
 );
 
 route.get(

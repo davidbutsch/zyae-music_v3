@@ -26,58 +26,147 @@ import {
   styled,
   useMediaQuery,
 } from "@mui/material";
-import { useAppNavigate, useAppSelector, useColorSort } from "@/hooks";
-import { useEffect, useRef } from "react";
+import { PaletteColor } from "@/types";
+import { tint as radioTint } from "@/features/home/components/RadioCard";
+import { useAppNavigate, useAppSelector, useLeaveOnError } from "@/hooks";
+import { RefObject, useLayoutEffect, useRef } from "react";
 import { useSaveArtist, useSavedStatus, useUnsaveItem } from "@/features/saved";
 
 import { AlbumCards } from "@/features/albums";
 import { TracksList } from "@/features/tracks";
+import { VideoSlider } from "@/features/search/components/VideoSlider";
 import { theme } from "@/styles";
 import { useParams } from "react-router-dom";
 import { useQueue } from "@/features/player";
 
-type BannerButtonProps = {
-  artistColor: string;
+/** Two colours, one end of the gradient each. */
+type Ink = [string, string];
+
+/** white mixed toward a colour: pronounced, but still light enough to read */
+const tint = (hex: string, amount = 0.45) => lighten(hex, 1 - amount);
+
+/**
+ * The artist's ink, as on the New Releases cover (off-white leaning toward two of
+ * the picture's colours, corner to corner) but leaning further: the boldest colour,
+ * and the one most unlike it in hue.
+ */
+const artistInk = (palette: PaletteColor[] = []): Ink => {
+  const vivid = [...palette]
+    .filter((color) => color.lightness > 0.08)
+    .sort(
+      (a, b) =>
+        b.saturation * Math.sqrt(b.area) - a.saturation * Math.sqrt(a.area)
+    );
+  const first = vivid[0];
+  if (!first) return ["#f2f2f2", "#d9d9d9"];
+  const hueGap = (color: PaletteColor) => {
+    const gap = Math.abs(color.hue - first.hue) % 360;
+    return Math.min(gap, 360 - gap);
+  };
+  const second =
+    vivid
+      .slice(1)
+      .filter((color) => color.saturation > 0.12)
+      .sort((a, b) => hueGap(b) - hueGap(a))[0] || first;
+  return [
+    tint(first.hex),
+    // one colour only: the far end lighter, so it still reads as a gradient
+    second == first ? tint(first.hex, 0.2) : tint(second.hex),
+  ];
 };
 
+const gradient = ([from, to]: Ink, opacity = 1) =>
+  `linear-gradient(120deg, ${alpha(from, opacity)}, ${alpha(to, opacity)})`;
+
+/** Text (and font icons) painted with the ink. */
+const inkText = (ink: Ink) => ({
+  backgroundImage: gradient(ink),
+  backgroundClip: "text",
+  WebkitBackgroundClip: "text",
+  WebkitTextFillColor: "transparent",
+  color: ink[0],
+});
+
+type BannerButtonProps = {
+  ink: Ink;
+};
+
+/** An outlined button in the artist's ink: its border, fill, label and icon. */
 const BannerButton = styled(Button, {
-  shouldForwardProp: (prop) => prop !== "artistColor",
-})<BannerButtonProps>(({ theme, artistColor }) => {
+  shouldForwardProp: (prop) => prop !== "ink",
+})<BannerButtonProps>(({ theme, ink }) => {
   return theme.unstable_sx({
     px: 3,
 
     gap: 1.5,
 
-    bgcolor: alpha(artistColor, 0.08),
+    color: ink[0],
+    borderColor: "transparent",
+    backgroundImage: gradient(ink, 0.08),
 
-    color: artistColor,
-    borderColor: alpha(artistColor, 0.32),
+    // the label and its icon
+    // (spans: the spinner and playing bars are divs, drawn in ink[0])
+    "& > span": inkText(ink),
 
-    "&:hover, &:hover": {
-      bgcolor: alpha(artistColor, 0.16),
-      borderColor: artistColor,
-      color: artistColor,
+    // the border: a gradient ring (masked to the edge, the inside left clear)
+    "&::before": {
+      content: '""',
+      position: "absolute",
+      inset: -1,
+      borderRadius: "inherit",
+      padding: "1px",
+      backgroundImage: gradient(ink, 0.5),
+      WebkitMask:
+        "linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0)",
+      WebkitMaskComposite: "xor",
+      maskComposite: "exclude",
+      pointerEvents: "none",
+      transition: "opacity .2s",
+    },
+
+    "&:hover": {
+      borderColor: "transparent",
+      backgroundImage: gradient(ink, 0.16),
+      "&::before": { backgroundImage: gradient(ink, 0.9) },
     },
   });
 });
 
-function getTextWidth(text: string, font: string) {
-  const canvas = document.createElement("canvas");
-  const context = canvas.getContext("2d");
-  if (context) {
-    context.font = font;
-    const metrics = context.measureText(text);
-    return metrics.width;
-  } else return 0;
-}
+/**
+ * Keeps a one-line text inside its box: at its full (CSS) size when it fits, shrunk
+ * just enough when not. Fitted again when the text or the box's width changes, and
+ * once the web font has loaded (it is measured in the fallback font until then).
+ */
+const useFitText = (ref: RefObject<HTMLElement>, text?: string) => {
+  useLayoutEffect(() => {
+    const element = ref.current;
+    if (!element) return;
 
-const SaveButton = ({
-  artist,
-  bannerColor,
-}: {
-  artist: Artist;
-  bannerColor: string;
-}) => {
+    let width = -1;
+    const fit = () => {
+      // measured at the size the stylesheet gives it, for the current breakpoint
+      element.style.fontSize = "";
+      const available = element.clientWidth;
+      const needed = element.scrollWidth;
+      width = available;
+      if (!available || needed <= available) return;
+      const size = parseFloat(getComputedStyle(element).fontSize);
+      // text width grows with font size; a little under, so rounding never overflows
+      element.style.fontSize = `${Math.floor(size * (available / needed) * 0.98)}px`;
+    };
+
+    fit();
+    const observer = new ResizeObserver(() => {
+      // a new size changes the height only: no need to fit again for that
+      if (element.clientWidth != width) fit();
+    });
+    observer.observe(element);
+    document.fonts?.ready.then(fit);
+    return () => observer.disconnect();
+  }, [ref.current, text]);
+};
+
+const SaveButton = ({ artist, ink }: { artist: Artist; ink: Ink }) => {
   const xs = useMediaQuery(theme.breakpoints.only("xs"));
 
   const saved = useSavedStatus(artist.id);
@@ -94,22 +183,28 @@ const SaveButton = ({
           ? unsaveMutation.mutate(artist.id)
           : saveArtistMutation.mutate(artist);
       }}
-      artistColor={bannerColor}
+      ink={ink}
     >
       <FontIcon icon={`zi-${saved ? "saved-solid" : "save"}`} />
-      {saved ? "saved" : "save"}
+      <span>{saved ? "saved" : "save"}</span>
     </BannerButton>
   );
 };
 
+/**
+ * The songs the user saved by this artist: a card like the home page's radios (tinted
+ * with the artist's colour), with the artist's picture, that opens the list.
+ */
 const FromSaved = ({
   artistId,
   name,
-  accentColor,
+  thumbnail,
+  palette,
 }: {
   artistId: string;
   name: string;
-  accentColor: string;
+  thumbnail?: string;
+  palette?: PaletteColor[];
 }) => {
   const navigate = useAppNavigate();
 
@@ -117,51 +212,49 @@ const FromSaved = ({
 
   if (tracks.length == 0) return;
 
+  const color = radioTint(palette);
+
   return (
     <Stack
       onClick={() => navigate("./saved")}
       direction="row"
+      alignItems="center"
+      gap={2}
       sx={{
-        p: 1.5,
-
         width: "100%",
-
-        alignItems: "center",
-        gap: 2,
-
-        bgcolor: alpha(accentColor, 0.08),
-        border: `solid 1px ${alpha(accentColor, 0.32)}`,
-        borderRadius: "20px",
+        maxWidth: { sm: 640 },
+        p: { xs: 1.5, sm: 2 },
+        cursor: "pointer",
+        borderRadius: 0.8,
+        background: `linear-gradient(160deg, ${alpha(color, 0.22)} 0%, ${alpha(
+          color,
+          0.07
+        )} 60%, ${alpha(color, 0.03)} 100%)`,
+        boxShadow: `inset 0 0.5px 0 ${alpha("#fff", 0.12)}, inset 0 0 0 0.5px ${alpha(
+          "#fff",
+          0.06
+        )}`,
       }}
     >
       <ProgressiveImage
-        src={tracks[0].thumbnails[0].url}
+        src={thumbnail || tracks[0].thumbnails[0].url}
         sx={{
-          width: 64,
-          // aspectRatio: 1,
-
-          display: "flex",
-          alignItems: "center",
-          justifyContent: "center",
-
-          bgcolor: alpha(accentColor, 0.08),
-          border: `solid 1px ${alpha(accentColor, 0.08)}`,
-          borderRadius: "12px",
+          width: { xs: 64, sm: 72 },
+          minWidth: { xs: 64, sm: 72 },
+          aspectRatio: "1",
+          borderRadius: "50%",
+          boxShadow: `0 4px 16px ${alpha("#000", 0.35)}`,
         }}
-      ></ProgressiveImage>
-      <Stack justifyContent="center">
-        <Typography fontSize={18} fontWeight={500}>
-          Saved By {name}
+      />
+      <Stack justifyContent="center" sx={{ minWidth: 0 }}>
+        <Typography fontSize={18} fontWeight={500} noWrap>
+          Saved by {name}
         </Typography>
-        <Typography color={alpha(accentColor, 0.72)}>
-          {tracks?.length} {tracks?.length == 1 ? "Track" : "Tracks"}
+        <Typography fontSize={14} sx={{ opacity: 0.6 }}>
+          {tracks.length} {tracks.length == 1 ? "track" : "tracks"}
         </Typography>
       </Stack>
-      <IconButton
-        sx={{
-          ml: "auto",
-        }}
-      >
+      <IconButton sx={{ ml: "auto", flexShrink: 0 }}>
         <FontIcon icon="zi-angle-forward" />
       </IconButton>
     </Stack>
@@ -174,23 +267,7 @@ const ArtistContent = ({ artist }: { artist?: Artist }) => {
   const navigate = useAppNavigate();
 
   const titleRef = useRef<HTMLElement>(null);
-
-  useEffect(() => {
-    const resize = () => {
-      if (titleRef.current) {
-        var fontSize = window.getComputedStyle(titleRef.current).fontSize;
-        const textWidth = getTextWidth(
-          artist?.name || "",
-          `normal ${fontSize} Roboto`
-        );
-        if (textWidth > window.innerWidth - 32) {
-          titleRef.current.style.fontSize = parseFloat(fontSize) - 1 + "px";
-          resize();
-        }
-      }
-    };
-    resize();
-  }, [titleRef]);
+  useFitText(titleRef, artist?.name);
 
   const { queueSource, isPlaying, options } = useAppSelector(
     (state) => state.player
@@ -201,6 +278,7 @@ const ArtistContent = ({ artist }: { artist?: Artist }) => {
       id: artist?.tracks.id || "",
       title: `By ${artist?.name}`,
       type: "playlist",
+      savedId: artist?.id,
       queryParams: "?compressed=true&title=Top Tracks",
     },
     options: {
@@ -209,28 +287,9 @@ const ArtistContent = ({ artist }: { artist?: Artist }) => {
     },
   });
 
-  const { sortColors } = useColorSort(artist?.palette, {
-    colorShifter: (color) => {
-      if (color.lightness <= 0.8)
-        return {
-          ...color,
-          hex: lighten(color.hex, 0.85 - color.lightness),
-          lightness: 0.85,
-        };
-
-      return color;
-    },
-  });
-
   if (!artist) return <LoadingBubblesPage />;
 
-  const artistColors = sortColors([
-    "lightness",
-    "intensity",
-    "saturation",
-    "area",
-  ]);
-  const accentColor = artistColors[0].hex;
+  const ink = artistInk(artist.palette);
 
   const shuffleActive =
     isPlaying &&
@@ -263,11 +322,18 @@ const ArtistContent = ({ artist }: { artist?: Artist }) => {
         >
           <Typography
             variant="h3"
-            color={accentColor}
             fontSize={{ xs: 56, sm: 56, md: 64 }}
             fontWeight={500}
             align={xs ? "center" : "left"}
             ref={titleRef}
+            sx={{
+              // one line, always: useFitText shrinks it to fit
+              whiteSpace: "nowrap",
+              overflow: "hidden",
+              // room for descenders under the clipped gradient
+              pb: 0.5,
+              ...inkText(ink),
+            }}
           >
             {artist.name}
           </Typography>
@@ -275,19 +341,19 @@ const ArtistContent = ({ artist }: { artist?: Artist }) => {
             <BannerButton
               variant="outlined"
               fullWidth={xs}
-              artistColor={accentColor}
+              ink={ink}
               onClick={() => playQueue()}
             >
               {status == "loading" ? (
-                <Spinner color={accentColor} size={16} />
+                <Spinner color={ink[0]} size={16} />
               ) : shuffleActive ? (
-                <Playing color={accentColor} />
+                <Playing color={ink[0]} />
               ) : (
                 <FontIcon icon="fi fi-rr-shuffle" />
               )}
-              Shuffle
+              <span>Shuffle</span>
             </BannerButton>
-            <SaveButton artist={artist} bannerColor={accentColor} />
+            <SaveButton artist={artist} ink={ink} />
           </Stack>
         </Stack>
         {artist.tracks.results.length > 0 && (
@@ -296,6 +362,7 @@ const ArtistContent = ({ artist }: { artist?: Artist }) => {
               id: artist.tracks.id || "",
               title: `By ${artist.name}`,
               type: "playlist",
+              savedId: artist.id,
             }}
             title="Top Tracks"
             variant="artist"
@@ -327,7 +394,7 @@ const ArtistContent = ({ artist }: { artist?: Artist }) => {
           <BannerButton
             variant="outlined"
             onClick={() => navigate("./discography/all")}
-            artistColor={accentColor}
+            ink={ink}
             sx={{
               mx: "auto",
               px: 3,
@@ -338,26 +405,21 @@ const ArtistContent = ({ artist }: { artist?: Artist }) => {
             }}
           >
             <FontIcon icon="fi fi-rr-album-collection" />
-            View discography
+            <span>View discography</span>
           </BannerButton>
         )}
         {artist.videos.results.length > 0 && (
-          <TracksList
+          <VideoSlider
             queueSource={{
               id: artist.videos.id || "",
               title: `By ${artist.name}`,
               type: "playlist",
+              savedId: artist.id,
             }}
             title="Music Videos"
-            variant="artist"
-            tracks={artist.videos.results}
-            buttons={[
-              {
-                variant: "more",
-                moreUrl: `../../playlist/${artist.videos.id}/?compressed=true&title=Music Videos`,
-              },
-            ]}
-            sx={{ flexGrow: 2 }}
+            videos={artist.videos.results}
+            moreUrl={`../../playlist/${artist.videos.id}/?compressed=true&title=Music Videos`}
+            sx={{ flexGrow: 2, minWidth: 0 }}
           />
         )}
         {artist.similar.results.length > 0 && (
@@ -369,7 +431,8 @@ const ArtistContent = ({ artist }: { artist?: Artist }) => {
         <FromSaved
           artistId={artist.id}
           name={artist.name}
-          accentColor={accentColor}
+          thumbnail={artist.thumbnails[artist.thumbnails.length - 1]?.url}
+          palette={artist.palette}
         />
         {artist.description && (
           <DescriptionBox
@@ -389,7 +452,8 @@ export const ArtistPage = () => {
 
   var { artistId } = useParams();
   if (!artistId) return null;
-  const { data: artist } = useArtist(artistId);
+  const { data: artist, isError } = useArtist(artistId);
+  useLeaveOnError(isError, "Couldn't load this artist");
 
   const saved = useSavedStatus(artistId);
   const saveArtistMutation = useSaveArtist();

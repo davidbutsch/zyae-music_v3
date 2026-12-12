@@ -4,6 +4,7 @@ import {
   Playing,
   ProgressiveImage,
   RowHeader,
+  ExplicitIcon,
 } from "@/components";
 import { ArtistLink, ArtistText } from "@/features/artists";
 import { QueueSource, useQueue } from "@/features/player";
@@ -20,10 +21,12 @@ import {
   useMediaQuery,
 } from "@mui/material";
 
-import { useRemoveFromPlaylist } from "@/features/playlists";
 import { Link } from "@mui/material";
 import { Link as RouterLink } from "react-router-dom";
-import { useTrackSavedStatus } from "../hooks";
+import { useTrackInPlaylists } from "../hooks";
+import { SaveTrackButton } from "./SaveTrackButton";
+import { DownloadedIcon } from "@/features/offline/components/DownloadedIcon";
+import { usePlayable } from "@/features/offline/hooks";
 
 type ThumbnailProps = {
   src: string;
@@ -93,7 +96,7 @@ const Row = styled(Grid)(({ theme }) =>
     "&:hover .shy": {
       opacity: 1,
     },
-  })
+  }),
 );
 Row.defaultProps = {
   container: true,
@@ -109,7 +112,7 @@ const Cell = styled(Grid)(({ theme }) =>
       whiteSpace: "nowrap",
       textOverflow: "ellipsis",
     },
-  })
+  }),
 );
 Cell.defaultProps = {
   item: true,
@@ -136,14 +139,14 @@ const TrackRow = ({
   const sm = emulateMobile || useMediaQuery(theme.breakpoints.down("md"));
 
   const { queue, activeQueueIndex, isPlaying } = useAppSelector(
-    (state) => state.player
+    (state) => state.player,
   );
   const active = queue[activeQueueIndex]?.id == track.id;
 
-  const user = useAppSelector((state) => state.user);
-
-  const saved = useTrackSavedStatus(track.id);
-  const removeFromPlaylistMutation = useRemoveFromPlaylist(user?.tracksId!);
+  const saved = useTrackInPlaylists(track.id);
+  // offline, a song that is not downloaded cannot play: faded, and not played
+  const playable = usePlayable(track.id);
+  const unplayableSx = playable ? {} : { opacity: 0.35 };
 
   if (sm)
     return (
@@ -151,12 +154,12 @@ const TrackRow = ({
         onClick={(e) => {
           if (e.target instanceof Element) {
             // if clicked target is not within a bottom sheet
-            if (!e.target.closest("reach-portal")) playTrack();
+            if (!e.target.closest("reach-portal") && playable) playTrack();
           }
         }}
         sx={{
           "&:active": {
-            opacity: 0.75,
+            opacity: playable ? 0.75 : undefined,
           },
           transition: ".15s",
         }}
@@ -203,7 +206,7 @@ const TrackRow = ({
             </>
           )}
         </Cell>
-        <Cell xs ml={1.5}>
+        <Cell xs ml={1.5} sx={unplayableSx}>
           <Box
             sx={{
               position: "relative",
@@ -223,29 +226,21 @@ const TrackRow = ({
             >
               {track.title}
               {track.isExplicit && (
-                <FontIcon
-                  sx={{ px: 1, display: "inline-block" }}
-                  size={14}
-                  icon="fi fi-rr-square-e"
-                />
+                <ExplicitIcon sx={{ px: 1 }} />
               )}
             </Typography>
             <Typography color="text.secondary" fontSize={14}>
+              <DownloadedIcon trackId={track.id} />
               <ArtistText artists={track.artists} />
             </Typography>
           </Box>
         </Cell>
         <Cell id="actionButtons">
-          {saved && (
-            <IconButton
-              onClick={(e) => {
-                removeFromPlaylistMutation.mutate(track.id);
-                e.stopPropagation();
-              }}
-            >
-              <FontIcon icon={saved ? "zi-saved-solid" : "zi-save"} />
-            </IconButton>
-          )}
+          {/* hidden rather than removed when unsaved: its playlist drawer may be open */}
+          <SaveTrackButton
+            track={track}
+            sx={saved ? undefined : { display: "none" }}
+          />
           <TrackOptionsButton track={track} />
         </Cell>
       </Row>
@@ -259,7 +254,11 @@ const TrackRow = ({
           },
         }}
       >
-        <Cell justifyContent="center" onClick={playTrack}>
+        <Cell
+          justifyContent="center"
+          onClick={playable ? playTrack : undefined}
+          sx={unplayableSx}
+        >
           {variant == "album" ? (
             <Box position="relative" width="30px">
               <Typography className="index" align="center" fontSize={14}>
@@ -290,28 +289,26 @@ const TrackRow = ({
           xs={!track.album?.id || variant == "playlist" ? 6.5 : 4.5}
           justifyContent="space-between"
           gap={1}
+          sx={unplayableSx}
         >
           <Typography
             fontWeight={500}
             sx={{
               ml: 2,
-              cursor: "pointer",
-              "&:hover": { textDecoration: "underline" },
+              cursor: playable ? "pointer" : "default",
+              "&:hover": { textDecoration: playable ? "underline" : "none" },
             }}
-            onClick={playTrack}
+            onClick={playable ? playTrack : undefined}
           >
             {track.title}
           </Typography>
           {track.isExplicit && (
-            <FontIcon
-              sx={{ pr: 2, display: "inline-block" }}
-              size={14}
-              icon="fi fi-rr-square-e"
-            />
+            <ExplicitIcon sx={{ pr: 2 }} />
           )}
         </Cell>
-        <Cell xs>
+        <Cell xs sx={unplayableSx}>
           <Typography color="text.secondary">
+            <DownloadedIcon trackId={track.id} />
             <ArtistLink artists={track.artists} />
           </Typography>
         </Cell>
@@ -325,9 +322,10 @@ const TrackRow = ({
           </Link>
         </Cell>
         <Cell>
-          <IconButton className={!saved ? "shy" : undefined}>
-            <FontIcon icon={saved ? "zi-saved-solid" : "zi-save"} />
-          </IconButton>
+          <SaveTrackButton
+            track={track}
+            className={!saved ? "shy" : undefined}
+          />
           <IconButton className="shy">
             <FontIcon icon="fi fi-rr-menu-dots-vertical" />
           </IconButton>
@@ -342,18 +340,22 @@ type TracksProps = {
   emulateMobile?: boolean;
   shy?: boolean;
   queueSource?: QueueSource;
+  /** these tracks are the queue (the server is not asked for one) */
+  localQueue?: boolean;
 };
 
 // TODO decomplicate this (variants and screen size)
-const Tracks = ({
+export const Tracks = ({
   tracks,
   variant,
   emulateMobile,
   shy = true,
   queueSource,
+  localQueue,
 }: TracksProps): JSX.Element[] => {
   const { playQueue } = useQueue({
     queueSource,
+    tracks: localQueue ? tracks : undefined,
   });
 
   const playTrack = (i: number) => playQueue(tracks[i]);
@@ -377,6 +379,8 @@ type TracksListProps = {
   tracks: Track[];
   emulateMobile?: boolean;
   queueSource?: QueueSource;
+  /** these tracks are the queue (the server is not asked for one) */
+  localQueue?: boolean;
   buttons?: {
     variant: "shuffle" | "more" | "custom";
     moreUrl?: string;
@@ -392,6 +396,7 @@ export const TracksList = ({
   tracks,
   emulateMobile,
   queueSource,
+  localQueue,
   buttons,
   sx,
 }: TracksListProps): JSX.Element => {
@@ -399,6 +404,7 @@ export const TracksList = ({
 
   const { playQueue, status } = useQueue({
     queueSource,
+    tracks: localQueue ? tracks : undefined,
     options: {
       shuffle: true,
       fixedIndex: undefined,
@@ -415,8 +421,9 @@ export const TracksList = ({
           button.variant == "more"
             ? () => navigate(button.moreUrl || "")
             : button.variant == "shuffle"
-            ? () => playQueue(!queueSource ? tracks[0] : undefined)
-            : button.onClick,
+              ? () =>
+                  playQueue(!queueSource || localQueue ? tracks[0] : undefined)
+              : button.onClick,
         props: {
           sx: {
             transform: `scale(${
@@ -432,6 +439,7 @@ export const TracksList = ({
         tracks={tracks}
         variant={variant}
         queueSource={queueSource}
+        localQueue={localQueue}
         emulateMobile={emulateMobile}
       />
     </RowHeader>

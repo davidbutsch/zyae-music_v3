@@ -1,10 +1,16 @@
 import { Box, Button, Stack, Typography, useMediaQuery } from "@mui/material";
-import { DelayFade, List, LoadingBubblesPage } from "@/components";
+import {
+  DelayFade,
+  List,
+  LoadingBubblesPage,
+  cardToTrack,
+} from "@/components";
 import { TopResult, useSearchHistory, useSearchResults } from "..";
 import { useEffect, useState } from "react";
 
 import { GenericCard } from "@/types";
 import { Peak } from "./Peak";
+import { VideoSlider } from "./VideoSlider";
 import { theme } from "@/styles";
 import { useAppNavigate } from "@/hooks";
 import { useParams } from "react-router-dom";
@@ -18,6 +24,17 @@ const Category = ({
   const { query } = useParams();
   const navigate = useAppNavigate();
   const searchHistory = useSearchHistory();
+
+  // music videos are wide: they slide past as large thumbnails
+  if (category.type == "Videos")
+    return (
+      <VideoSlider
+        title={category.type}
+        videos={category.items.map(cardToTrack)}
+        moreUrl={`../videos/${query}`}
+        onPlay={(_, i) => searchHistory.add(category.items[i])}
+      />
+    );
 
   return (
     <Box>
@@ -99,7 +116,8 @@ export const TopResults = () => {
           sx={{
             py: { xs: 0, sm: 5 },
             pt: { xs: 1, sm: 5 },
-            overflowX: "hidden",
+            // on phones the video slider runs to the screen's edges
+            overflowX: { xs: "visible", sm: "hidden" },
             "::-webkit-scrollbar": {
               display: "none",
             },

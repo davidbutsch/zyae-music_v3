@@ -5,6 +5,7 @@ import { albumRoutes } from "@/features/albums";
 import { artistRoutes } from "@/features/artists";
 import { exploreRoutes } from "@/features/explore";
 import { genreRoutes } from "@/features/genres";
+import { historyRoutes } from "@/features/history";
 import { homeRoutes } from "@/features/home";
 import { playlistRoutes } from "@/features/playlists";
 import { savedRoutes } from "@/features/saved";
@@ -49,6 +50,10 @@ export const routes: RouteObject[] = [
         //     },
         //   }}
         // />
+      },
+      {
+        path: "/history",
+        children: historyRoutes,
       },
       {
         path: "/search",

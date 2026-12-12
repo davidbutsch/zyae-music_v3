@@ -9,7 +9,8 @@ export const NotificationBar = ({ sx }: { sx?: SxProps }) => {
   const { notification, clearNotification } = useNotification();
 
   useEffect(() => {
-    const closeTimeout = setTimeout(close, 3000);
+    // a notification with something to do stays a little longer
+    const closeTimeout = setTimeout(close, notification?.action ? 5000 : 3000);
 
     if (notification) setOpen(true);
     else setOpen(false);
@@ -45,7 +46,8 @@ export const NotificationBar = ({ sx }: { sx?: SxProps }) => {
 
           borderRadius: 1 / 2,
 
-          zIndex: 4,
+          // above sheets, popovers and dialogs, so it can always be tapped away
+          zIndex: (theme) => theme.zIndex.snackbar,
 
           ...sx,
         }}
@@ -71,7 +73,11 @@ export const NotificationBar = ({ sx }: { sx?: SxProps }) => {
           {notification?.message}
         </Typography>
         <Button
-          onClick={close}
+          onClick={(e) => {
+            e.stopPropagation();
+            notification?.action?.onClick();
+            close();
+          }}
           size="small"
           sx={{
             ml: "auto",
@@ -79,7 +85,7 @@ export const NotificationBar = ({ sx }: { sx?: SxProps }) => {
             color: "#000",
           }}
         >
-          Close
+          {notification?.action?.label || "Close"}
         </Button>
       </Stack>
     </Grow>

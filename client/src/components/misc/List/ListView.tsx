@@ -24,11 +24,23 @@ type RowOptions = {
 export const Row = ({ item, elementProps, itemOptions }: RowOptions) => {
   const xs = useMediaQuery(theme.breakpoints.only("xs"));
 
+  // A menu opened from the row lives in a portal, outside the row on the page, but
+  // its clicks still reach the row: only clicks on the row itself count.
+  const onRow =
+    <E extends React.SyntheticEvent<HTMLDivElement>>(
+      handler?: (e: E) => void
+    ) =>
+    (e: E) => {
+      if (e.currentTarget.contains(e.target as Node)) handler?.(e);
+    };
+
   return (
     <Stack
       direction="row"
       alignItems="center"
       {...elementProps}
+      onClick={onRow(elementProps.onClick)}
+      onMouseDown={onRow(elementProps.onMouseDown)}
       key={item.id}
       sx={{
         py: 1,
@@ -82,10 +94,14 @@ export const Row = ({ item, elementProps, itemOptions }: RowOptions) => {
         <Typography fontWeight={500}>{item.title}</Typography>
         <Typography fontWeight={500} variant="subtitle2" color="text.secondary">
           {item.sub}
+          {item.trackCount !== undefined &&
+            ` • ${item.trackCount} ${item.trackCount === 1 ? "track" : "tracks"}`}
         </Typography>
       </Box>
 
-      {itemOptions?.buttons ? (
+      {itemOptions?.menu ? (
+        <Box sx={{ ml: "auto" }}>{itemOptions.menu}</Box>
+      ) : itemOptions?.buttons ? (
         itemOptions.buttons.map((button, i) => (
           <IconButton
             key={i}

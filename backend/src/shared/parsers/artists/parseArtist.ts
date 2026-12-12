@@ -90,7 +90,8 @@ export const parseArtist = async (
       getThumbnail(ytArtist.thumbnails[0], 512),
     ],
     tracks: {
-      id: ytArtist.songs.browseId,
+      // channels without songs of their own have no Top Tracks
+      id: ytArtist.songs?.browseId || null,
       results: tracks,
     },
     albums: {

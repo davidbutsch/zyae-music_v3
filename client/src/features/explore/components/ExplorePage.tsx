@@ -3,16 +3,15 @@ import {
   DelayFade,
   LoadingBubblesPage,
   MobileNavHeader,
-  RowHeader,
 } from "@/components";
-import { Track, TracksList } from "@/features/tracks";
+import { Track } from "@/features/tracks";
+import { VideoSlider } from "@/features/search/components/VideoSlider";
 import { Typography, useMediaQuery } from "@mui/material";
 
+import { AlbumCards } from "@/features/albums";
 import { GenreCards } from "@/features/genres";
-import { RankedAlbumRow } from "./RankedAlbumRow";
 import { TopAlbum } from "../types";
 import { theme } from "@/styles";
-import { useAppNavigate } from "@/hooks";
 import { useExploreFeed } from "../api/getExploreFeed";
 
 const TrendingTracks = ({
@@ -21,47 +20,22 @@ const TrendingTracks = ({
   tracks: { id: string; results: Track[] };
 }) => {
   return (
-    <TracksList
-      tracks={tracks.results}
-      title="Trending Tracks"
+    <VideoSlider
+      videos={tracks.results}
+      title="Trending Videos"
       queueSource={{
         title: "Trending",
         id: tracks.id,
-        queryParams: "?compressed=true&title=Trending Tracks",
+        queryParams: "?compressed=true&title=Trending Videos",
         type: "playlist",
       }}
-      buttons={[
-        {
-          variant: "more",
-          moreUrl: `/playlist/${tracks.id}/?compressed=true&title=Trending Tracks`,
-        },
-      ]}
+      moreUrl={`/playlist/${tracks.id}/?compressed=true&title=Trending Videos`}
     />
   );
 };
 
 export type AlbumRowProps = {
   album: TopAlbum;
-};
-
-const TrendingAlbums = ({ albums }: { albums: TopAlbum[] }) => {
-  const navigate = useAppNavigate();
-
-  return (
-    <RowHeader
-      title="Trending Albums"
-      buttons={[
-        {
-          title: "More",
-          onClick: () => navigate("albums"),
-        },
-      ]}
-    >
-      {albums.map((album) => (
-        <RankedAlbumRow key={album.id} album={album} />
-      ))}
-    </RowHeader>
-  );
 };
 
 const ExploreContent = () => {
@@ -80,7 +54,11 @@ const ExploreContent = () => {
     >
       <TrendingTracks tracks={feed.charts.tracks} />
       <GenreCards genres={feed.genres} title="Genres" moreUrl="../../genres" />
-      <TrendingAlbums albums={feed.charts.albums.results.slice(0, 5)} />
+      <AlbumCards
+        title="Trending Albums"
+        albums={feed.charts.albums.results.slice(0, 10)}
+        moreUrl="albums"
+      />
     </DelayFade>
   );
 };

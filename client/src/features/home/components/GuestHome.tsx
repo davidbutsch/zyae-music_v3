@@ -59,7 +59,7 @@ export const GuestHome = () => {
           }}
           zIndex={1}
         >
-          Archived Project. Developed by David Butsch (2023).
+          Developed by David Butsch. Archived in 2023. Revived in 2026!
         </Typography>
 
         <Stack direction="row" gap={1.5} mt={2.5}>

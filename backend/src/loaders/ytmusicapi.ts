@@ -2,6 +2,9 @@ import { Logger } from "./logger";
 import { PythonShell } from "python-shell";
 import hash from "object-hash";
 
+const CACHE_TTL_MS = 6 * 60 * 60 * 1000;
+const CACHE_MAX_ENTRIES = 3000;
+
 type Request = {
   action: string;
   payload: any;
@@ -9,10 +12,9 @@ type Request = {
 
 class YTMusic {
   private pyShell: PythonShell | undefined;
-  private cachedResponses: {
-    hash: string;
-    data: any;
-  }[] = [];
+  // Responses are reused for a while instead of forever: radios, artists' releases
+  // and new releases change, and the recommendations read them again to stay fresh.
+  private cachedResponses = new Map<string, { data: any; at: number }>();
 
   constructor() {
     this.init();
@@ -36,19 +38,24 @@ class YTMusic {
   }
 
   private cache(response: any) {
-    this.cachedResponses.push(response);
-    // if (this.cachedResponses.length > 50) this.cachedResponses.shift();
+    this.cachedResponses.delete(response.hash);
+    this.cachedResponses.set(response.hash, {
+      data: response.data,
+      at: Date.now(),
+    });
+    // oldest first (Map keeps insertion order)
+    while (this.cachedResponses.size > CACHE_MAX_ENTRIES)
+      this.cachedResponses.delete(this.cachedResponses.keys().next().value!);
   }
 
   sendRequest(request: Request): Promise<any> {
     return new Promise((resolve, reject) => {
       const requestHash = hash(request);
 
-      const cached = this.cachedResponses.find(
-        (response) => response.hash == requestHash
-      );
+      const cached = this.cachedResponses.get(requestHash);
 
-      if (cached) return resolve(cached.data);
+      if (cached && Date.now() - cached.at < CACHE_TTL_MS)
+        return resolve(cached.data);
 
       this.pyShell?.send(JSON.stringify({ ...request, requestHash }));
 
@@ -94,6 +101,21 @@ class YTMusic {
   async getSong(trackId: string): Promise<any> {
     const request = {
       action: "getSong",
+      payload: { id: trackId },
+    };
+
+    return this.sendRequest(request);
+  }
+
+  async getSongDetails(trackId: string): Promise<{
+    title: string;
+    artists: string[];
+    album: string | null;
+    duration: number;
+    videoType: string | null;
+  }> {
+    const request = {
+      action: "getSongDetails",
       payload: { id: trackId },
     };
 
@@ -166,6 +188,15 @@ class YTMusic {
   async getCharts(): Promise<any> {
     const request = {
       action: "getCharts",
+      payload: {},
+    };
+
+    return this.sendRequest(request);
+  }
+
+  async getExplore(): Promise<any> {
+    const request = {
+      action: "getExplore",
       payload: {},
     };
 

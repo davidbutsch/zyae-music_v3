@@ -68,7 +68,13 @@ export const Card = ({ artist, carousel }: CardProps) => {
     >
       <ProgressiveImage
         src={artist.thumbnails[artist.thumbnails.length - 1].url}
-        sx={{ borderRadius: "100%" }}
+        // square from the start, so the card keeps its size while the picture loads
+        sx={{
+          borderRadius: "100%",
+          width: "100%",
+          aspectRatio: "1",
+          objectFit: "cover",
+        }}
       />
       <StyledTypography
         sx={{

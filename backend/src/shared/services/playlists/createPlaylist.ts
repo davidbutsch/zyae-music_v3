@@ -8,6 +8,7 @@ import {
 import { PlaylistModel, PlaylistSchema } from "@/models";
 import mongoose, { Types } from "mongoose";
 
+import { DEFAULT_PLAYLIST_COVER } from "../covers";
 import { getColors } from "../getColors";
 import { newInternalError } from "@/utils";
 
@@ -19,6 +20,7 @@ type NewPlaylist = {
   tracks: Track[];
   compressed?: boolean;
   permissions?: AccessControlList<PlaylistAccessOptions>;
+  cover?: Playlist["cover"];
 };
 
 type createPlaylistOptions = {
@@ -33,13 +35,7 @@ export const createPlaylist = async (
     const id = new Types.ObjectId();
 
     if (!props.thumbnails)
-      props.thumbnails = [
-        {
-          url: "/images/playlists/default-playlist.png",
-          height: 512,
-          width: 512,
-        },
-      ];
+      props.thumbnails = [DEFAULT_PLAYLIST_COVER];
 
     const palette = await getColors(props.thumbnails[0].url);
 

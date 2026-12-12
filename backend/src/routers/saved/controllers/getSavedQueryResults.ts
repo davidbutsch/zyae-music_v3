@@ -6,7 +6,7 @@ import Joi from "joi";
 import { JoiReqString } from "@/schemas";
 import { UserModel } from "@/models";
 import { newInternalError } from "@/utils";
-import { validate } from "@/shared";
+import { validate, withPlaylistDetails } from "@/shared";
 
 export const getSavedQueryResults = async (
   req: Request,
@@ -26,7 +26,8 @@ export const getSavedQueryResults = async (
     const user = await UserModel.findById(res.locals.session?.userId).lean();
 
     if (!user) throw new NotFoundError("User not found");
-    const saved = user.saved;
+    // genres have a page of their own on Saved
+    const saved = user.saved.filter((item) => item.type != "genre");
 
     const savedSearcher = new FuzzySearch(saved, [
       "id",
@@ -38,7 +39,7 @@ export const getSavedQueryResults = async (
 
     const response: AppResponse<GenericCard[]> = {
       data: {
-        results: result,
+        results: await withPlaylistDetails(result),
       },
     };
 

@@ -16,6 +16,8 @@ export const useArtist = (
   return useQuery({
     enabled,
     queryKey: ["artist", artistId],
+    // a page that fails is left (see useLeaveOnError): try once more, not three times
+    retry: 1,
     queryFn: async () => {
       return getArtist(artistId);
     },

@@ -76,7 +76,13 @@ export const Card = ({ item, elementProps }: CardOptions) => {
     >
       <ProgressiveImage
         src={item.thumbnails[item.thumbnails.length - 1].url}
-        sx={{ borderRadius: 1 / 2 }}
+        // square from the start, so the card keeps its size while the cover loads
+        sx={{
+          borderRadius: 1 / 2,
+          width: "100%",
+          aspectRatio: "1",
+          objectFit: "cover",
+        }}
       />
       <StyledTypography
         sx={{

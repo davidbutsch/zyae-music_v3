@@ -13,6 +13,7 @@ import {
   FontIcon,
   IconButton,
   ProgressiveImage,
+  ExplicitIcon,
 } from "@/components";
 import { colors, theme } from "@/styles";
 
@@ -27,7 +28,7 @@ const StyledTypography = styled(Typography)(({ theme }) =>
     whiteSpace: "nowrap",
     textOverflow: "ellipsis",
     overflow: "hidden",
-  })
+  }),
 );
 type CardProps = {
   album: AlbumCard;
@@ -126,7 +127,13 @@ export const Card = ({ album, carousel }: CardProps) => {
       )}
       <ProgressiveImage
         src={album.thumbnails[album.thumbnails.length - 1].url}
-        sx={{ borderRadius: 1 / 2 }}
+        // square from the start, so the card keeps its size while the cover loads
+        sx={{
+          borderRadius: 1 / 2,
+          width: "100%",
+          aspectRatio: "1",
+          objectFit: "cover",
+        }}
       />
       <StyledTypography
         sx={{
@@ -149,9 +156,7 @@ export const Card = ({ album, carousel }: CardProps) => {
         {album.title}
       </StyledTypography>
       <Stack direction="row" spacing={1} alignItems="center">
-        {album.isExplicit && (
-          <FontIcon icon="fi fi-rr-square-e" size={xs ? 12 : 14} />
-        )}
+        {album.isExplicit && <ExplicitIcon size={xs ? 10 : 11} />}
         <StyledTypography color="text.secondary">
           {album.sub || `${album.year} ${album.type && `• ${album.type}`}`}
         </StyledTypography>
@@ -165,6 +170,8 @@ type AlbumCardsProps = {
   moreUrl?: string;
   carousel?: boolean;
   albums: AlbumCard[];
+  /** a card shown before the albums (the New Releases mix) */
+  leading?: React.ReactNode;
   sx?: SxProps;
 };
 
@@ -173,14 +180,18 @@ export const AlbumCards = ({
   moreUrl,
   carousel = true,
   albums,
+  leading,
   sx,
 }: AlbumCardsProps) => {
   const navigate = useAppNavigate();
   const xs = useMediaQuery(theme.breakpoints.only("xs"));
 
-  const albumCards = albums.map((album) => (
-    <Card key={album.id} carousel={carousel} album={album} />
-  ));
+  const albumCards = [
+    leading,
+    ...albums.map((album) => (
+      <Card key={album.id} carousel={carousel} album={album} />
+    )),
+  ];
 
   if (carousel)
     return (

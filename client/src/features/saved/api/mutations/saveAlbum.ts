@@ -42,6 +42,8 @@ export const useSaveAlbum = () => {
 
       return { oldSaved };
     },
+    // the server's list replaces the guess
+    onSuccess: (saved) => queryClient.setQueryData(["saved"], saved),
     onError: (_err, _mutationFnParameters, context) => {
       if (context?.oldSaved) {
         queryClient.setQueryData(["saved"], context.oldSaved);

@@ -1,9 +1,14 @@
 import { AppError, Track } from "@/types";
 import { NextFunction, Request, Response } from "express";
 
-import { getColors } from "@/shared";
+import {
+  getColors,
+  personalizedRadio,
+  recentPlayCounts,
+  trackThumbnails,
+} from "@/shared";
+import { TasteProfileModel } from "@/models";
 import { newInternalError } from "@/utils";
-import { ytMusic } from "@/loaders";
 
 export const getTrackQueue = async (
   req: Request,
@@ -12,26 +17,23 @@ export const getTrackQueue = async (
 ) => {
   try {
     const trackId = req.params.trackId;
-    const queue = await ytMusic.getWatchlist(trackId);
+    const userId = res.locals.session?.userId;
+
+    // the track's radio, chosen with the user's taste when signed in
+    const [profile, recentPlays] = userId
+      ? await Promise.all([
+          TasteProfileModel.findOne({ userId }).lean(),
+          recentPlayCounts(userId),
+        ])
+      : [null, undefined];
+    const queue = await personalizedRadio(trackId, profile, { recentPlays });
 
     const tracks: Track[] = await Promise.all(
-      queue.tracks.map(async (track: any): Promise<Track> => {
-        const palette = await getColors(track.thumbnail[0].url);
-        return {
-          id: track.videoId,
-          title: track.title,
-          thumbnails: track.thumbnail,
-          duration: track.length,
-          artists: track.artists,
-          album: track.album
-            ? {
-                id: track.album.id,
-                title: track.album.name,
-              }
-            : undefined,
-          palette,
-          isAvailable: true,
-        };
+      queue.map(async (track): Promise<Track> => {
+        // tracks stored in the taste profile may predate trackThumbnails
+        const thumbnails = trackThumbnails(track.thumbnails);
+        const palette = await getColors(thumbnails[0].url);
+        return { ...track, thumbnails, palette };
       })
     );
 

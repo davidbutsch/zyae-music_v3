@@ -42,6 +42,9 @@ const Slider = styled(Stack)(({ theme }) =>
 
     "> div": {
       scrollSnapAlign: { xs: "none", sm: "end" },
+      // cards keep their set width: shrunk to fit the row, each would only be as
+      // wide as its text
+      flexShrink: 0,
     },
 
     "&::-webkit-scrollbar": {

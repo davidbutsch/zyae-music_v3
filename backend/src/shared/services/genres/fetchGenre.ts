@@ -12,6 +12,7 @@ const mapRowTitle = (type: string | null) => {
     case "Albums":
       return "albums";
     case "Music videos":
+      return "videos";
     case "Featured playlists":
       return "NotImplemented";
     default:
@@ -25,6 +26,7 @@ export const fetchGenre = async (params: string) => {
 
     const rows: { [key: string]: any[] } = {
       tracks: [],
+      videos: [],
       albums: [],
       playlists: [],
     };
@@ -56,6 +58,16 @@ export const fetchGenre = async (params: string) => {
       };
     });
 
+    // music videos come without a duration or album; their thumbnails are 16:9
+    const videos: Track[] = rows.videos.map(
+      (video: any): Track => ({
+        id: video.videoId,
+        title: video.title,
+        thumbnails: video.thumbnails,
+        artists: video.artists || [],
+      })
+    );
+
     const albums: AlbumCard[] = rows.albums.map(
       (album: any): AlbumCard => ({
         id: album.browseId,
@@ -83,6 +95,7 @@ export const fetchGenre = async (params: string) => {
       params,
       title: ytGenre.title,
       tracks: tracks,
+      videos: videos,
       albums: albums,
       playlists: playlists,
     };

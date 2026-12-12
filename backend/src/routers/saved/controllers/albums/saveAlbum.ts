@@ -4,6 +4,7 @@ import { getThumbnail, newInternalError } from "@/utils";
 import { parseAlbum, validate } from "@/shared";
 
 import Joi from "joi";
+import { isSaved, saveItem, savedList } from "../saveItem";
 import { JoiAlbumId } from "@/schemas";
 import { UserModel } from "@/models";
 import { ytMusic } from "@/loaders";
@@ -28,10 +29,18 @@ export const saveAlbum = async (
 
     const albumId = req.params.albumId;
 
+    // saved already: nothing to add
+    if (isSaved(user.saved, albumId)) {
+      const response: AppResponse<GenericCard[]> = {
+        data: { saved: await savedList(user.id) },
+      };
+      return res.json(response);
+    }
+
     const ytAlbum = await ytMusic.getAlbum(albumId);
     const album = await parseAlbum(albumId, ytAlbum);
 
-    user.saved.push({
+    const saved = await saveItem(user.id, {
       id: albumId,
       thumbnails: [getThumbnail(album.thumbnails[0], 256)],
       type: "album",
@@ -40,10 +49,9 @@ export const saveAlbum = async (
         album.artists[0].name ? `• ${album.artists[0].name}` : ""
       }`,
     });
-    await user.save();
 
     const response: AppResponse<GenericCard[]> = {
-      data: { saved: user.saved },
+      data: { saved },
     };
 
     res.json(response);

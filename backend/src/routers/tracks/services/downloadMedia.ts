@@ -1,4 +1,5 @@
 import YTDlpWrap from "yt-dlp-wrap";
+import { Logger } from "@/loaders";
 import config from "@/config";
 import fs from "fs";
 import { newInternalError } from "@/utils";
@@ -13,10 +14,27 @@ const exists = async (path: string) => {
   return !!stat && stat.size > 0;
 };
 
+// Records when a cached file was last used, in its access time, so that the least
+// recently used files can be weeded out later. Set explicitly because the system's own
+// atime updates are usually off (noatime) or coarse (relatime). The modification time
+// is left alone: the file's ETag and Last-Modified come from it, and changing it would
+// break browser caching and range requests mid-play.
+const markUsed = async (path: string) => {
+  try {
+    const { mtime } = await fs.promises.stat(path);
+    await fs.promises.utimes(path, new Date(), mtime);
+  } catch {
+    // only bookkeeping, never worth failing a request over
+  }
+};
+
 const findCached = async (dir: string, id: string, extensions: string[]) => {
   for (const ext of extensions) {
     const path = `${dir}/${id}.${ext}`;
-    if (await exists(path)) return path;
+    if (await exists(path)) {
+      markUsed(path);
+      return path;
+    }
   }
   return null;
 };
@@ -80,12 +98,14 @@ const download = async (
 /**
  * Returns the cached file for a track, downloading it with yt-dlp when missing.
  * `extensions` lists the file types to look for, in order of preference.
+ * `attempts` are the yt-dlp arguments of each try, in order: the fast way first,
+ * the sure way last.
  */
 export const getMediaFile = async (
   dir: string,
   id: string,
   extensions: string[],
-  ytDlpArgs: string[]
+  attempts: string[][]
 ) => {
   try {
     const cached = await findCached(dir, id, extensions);
@@ -99,12 +119,20 @@ export const getMediaFile = async (
         await fs.promises.mkdir(dir, { recursive: true });
         await sweepTempDirs(dir);
 
-        // YouTube requests fail intermittently, a second attempt usually works
-        try {
-          return await download(dir, id, extensions, ytDlpArgs);
-        } catch {
-          return await download(dir, id, extensions, ytDlpArgs);
+        const started = Date.now();
+        for (const [i, ytDlpArgs] of attempts.entries()) {
+          try {
+            const path = await download(dir, id, extensions, ytDlpArgs);
+            Logger.info(
+              `Downloaded ${path} in ${((Date.now() - started) / 1000).toFixed(1)}s (attempt ${i + 1})`
+            );
+            return path;
+          } catch (err) {
+            Logger.warn(`Download ${dir}/${id} attempt ${i + 1} failed: ${err}`);
+            if (i == attempts.length - 1) throw err;
+          }
         }
+        throw new Error("no download attempts");
       })().finally(() => inFlight.delete(key));
 
       inFlight.set(key, pending);

@@ -19,6 +19,7 @@ import {
   useAppNavigate,
   useAppSelector,
   useColorSort,
+  useLeaveOnError,
   useScroll,
 } from "@/hooks";
 import { Box, Button, Stack, Typography, useMediaQuery } from "@mui/material";
@@ -27,10 +28,28 @@ import { useLocation, useParams } from "react-router-dom";
 import { MenuHeader } from "@/features/menus";
 import { useMenu } from "@/features/menus/hooks/useMenu";
 import { useQueue } from "@/features/player";
-import { TracksList } from "@/features/tracks";
+import {
+  CollectionDownloadButton,
+  isOffline,
+  syncCollection,
+  useCollectionDownloadOption,
+} from "@/features/offline";
+import { useEffect } from "react";
+import { TrackSearchDrawer, TracksList } from "@/features/tracks";
 import { theme } from "@/styles";
 import { insertIf } from "@/utils";
 import { Playlist } from "../types";
+import {
+  AddToSavedTracksButton,
+  AddToSavedTracksDrawer,
+} from "./AddToSavedTracks";
+
+// the user's playlists change as songs are added, so they are counted as shown
+const songCount = (playlist: Playlist) => {
+  const count =
+    playlist.id.length === 24 ? playlist.tracks.length : playlist.trackCount;
+  return `${count} ${count === 1 ? "track" : "tracks"}`;
+};
 
 const PlaylistHead = ({ playlist }: { playlist: Playlist }) => {
   const xs = useMediaQuery(theme.breakpoints.only("xs"));
@@ -115,12 +134,16 @@ const PlaylistHead = ({ playlist }: { playlist: Playlist }) => {
         {/* <Typography color="text.secondary">
           Playlist by {playlist.author.name}
         </Typography> */}
-        {!xs && (
-          <Typography color="text.secondary" mt={{ xs: -1, sm: -2 }}>
-            {playlist.trackCount} {playlist.trackCount > 1 ? "tracks" : "track"}{" "}
-            • {playlist.duration} • {playlist.year}
-          </Typography>
-        )}
+        <Typography color="text.secondary" mt={{ xs: -1, sm: -2 }}>
+          {songCount(playlist)}
+          {/* durations and years only exist for YouTube's playlists */}
+          {!xs &&
+            playlist.duration &&
+            // Zyae's own playlists store a placeholder for it
+            playlist.duration !== "not implemented" &&
+            ` • ${playlist.duration}`}
+          {!xs && playlist.year && ` • ${playlist.year}`}
+        </Typography>
         <PlaylistOptions playlist={playlist} />
       </Stack>
     </Stack>
@@ -185,6 +208,7 @@ const PlaylistOptions = ({ playlist }: { playlist: Playlist }) => {
       id: playlist.id,
       title: playlist.title,
       type: "playlist",
+      ...(playlist.radio && { label: "Radio" }),
     },
     options: {
       shuffle: true,
@@ -195,6 +219,8 @@ const PlaylistOptions = ({ playlist }: { playlist: Playlist }) => {
   const { queueSource, isPlaying, options } = useAppSelector(
     (state) => state.player
   );
+
+  const user = useAppSelector((state) => state.user);
 
   const shuffleActive =
     isPlaying &&
@@ -227,9 +253,13 @@ const PlaylistOptions = ({ playlist }: { playlist: Playlist }) => {
       </Button>
       {playlist.userAccess.includes("edit:metadata") ? (
         <EditButton playlist={playlist} />
+      ) : user?.tracksId == playlist.id ? (
+        // Saved Tracks can't be saved: it adds songs instead
+        <AddToSavedTracksButton playlist={playlist} />
       ) : (
         <SaveButton playlist={playlist} />
       )}
+      <CollectionDownloadButton item={playlist} type="playlist" />
     </Stack>
   );
 };
@@ -285,6 +315,7 @@ const PlaylistContent = ({ playlist }: { playlist?: Playlist }) => {
           title: title,
           type: "playlist",
           queryParams: location.search,
+          ...(playlist.radio && { label: "Radio" }),
         }}
         variant="playlist"
         tracks={playlist.tracks}
@@ -304,11 +335,20 @@ export const PlaylistPage = () => {
 
   const editPlaylistMenu = useMenu({ variant: xs ? "sheet" : "popup" });
   const deletePlaylistMenu = useMenu({ variant: xs ? "sheet" : "popup" });
+  const addSongsMenu = useMenu({ variant: xs ? "sheet" : "popup" });
+  const searchMenu = useMenu({ variant: xs ? "sheet" : "popup" });
 
   const { playlistId } = useParams();
   if (!playlistId) return;
 
-  const { data: playlist } = usePlaylist(playlistId);
+  const { data: playlist, isError } = usePlaylist(playlistId);
+  useLeaveOnError(isError, "Couldn't load this playlist");
+
+  // downloaded: its download follows the playlist as loaded now (songs come and go)
+  useEffect(() => {
+    if (playlist && !isOffline()) syncCollection(playlist, "playlist");
+  }, [playlist]);
+  const downloadOption = useCollectionDownloadOption(playlist, "playlist");
 
   const compressed =
     playlist?.compressed || queryParams.get("compressed") === "true";
@@ -320,6 +360,9 @@ export const PlaylistPage = () => {
 
   const navigate = useAppNavigate();
 
+  // Saved Tracks can't be saved: it adds songs instead
+  const isSavedTracks = !!user?.tracksId && user.tracksId == playlistId;
+
   return (
     <Content
       sx={{
@@ -330,6 +373,25 @@ export const PlaylistPage = () => {
       <editPlaylistMenu.Element {...editPlaylistMenu.elementProps}>
         <PlaylistDetails playlist={playlist} close={editPlaylistMenu.close} />
       </editPlaylistMenu.Element>
+      {isSavedTracks && playlist && (
+        <AddToSavedTracksDrawer playlist={playlist} menu={addSongsMenu} />
+      )}
+      {playlist && (
+        <TrackSearchDrawer
+          menu={searchMenu}
+          head={queryParams.get("title") || playlist.title}
+          sub={`Playlist • ${playlist.author?.name}`}
+          thumbnail={playlist.thumbnails[playlist.thumbnails.length - 1]?.url}
+          tracks={playlist.tracks}
+          queueSource={{
+            id: playlist.id,
+            title: queryParams.get("title") || playlist.title,
+            type: "playlist",
+            queryParams: location.search,
+            ...(playlist.radio && { label: "Radio" }),
+          }}
+        />
+      )}
       <deletePlaylistMenu.Element
         {...deletePlaylistMenu.elementProps}
         header={<MenuHeader head="Confirm operation" />}
@@ -391,13 +453,25 @@ export const PlaylistPage = () => {
                   },
                   items: [
                     {
-                      icon: saved ? "zi-saved-solid" : "zi-save",
-                      title: saved ? "Remove from Saved" : "Add to Saved",
-                      disabled: user?._id == playlist?.author.id,
-                      onClick: saved
-                        ? () => unsaveMutation.mutate(playlistId)
-                        : () => savePlaylistMutation.mutate(playlist),
+                      icon: "fi-rr-search",
+                      title: "Search",
+                      onClick: searchMenu.open,
                     },
+                    isSavedTracks
+                      ? {
+                          icon: "fi-rr-plus",
+                          title: "Add songs",
+                          onClick: addSongsMenu.open,
+                        }
+                      : {
+                          icon: saved ? "zi-saved-solid" : "zi-save",
+                          title: saved ? "Remove from Saved" : "Add to Saved",
+                          disabled: user?._id == playlist?.author.id,
+                          onClick: saved
+                            ? () => unsaveMutation.mutate(playlistId)
+                            : () => savePlaylistMutation.mutate(playlist),
+                        },
+                    downloadOption,
                     {
                       icon: "zi-share",
                       title: "Share",

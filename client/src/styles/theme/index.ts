@@ -14,6 +14,7 @@ import { sizes } from "./sizes";
 
 export { colors } from "./colors";
 export { sizes } from "./sizes";
+export { glassStyle } from "./glass";
 
 const _theme = createTheme();
 

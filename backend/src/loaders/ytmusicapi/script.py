@@ -28,6 +28,23 @@ def getSong(payload):
     return result
 
 
+# What a lyrics lookup needs to match a recording: the exact length (get_song has it
+# in whole seconds, the watch playlist only as a rounded "4:38"), plus the full artist
+# list and the album, which only the watch playlist has.
+def getSongDetails(payload):
+    details = ytmusic.get_song(videoId=payload["id"]).get("videoDetails", {})
+    watch = ytmusic.get_watch_playlist(videoId=payload["id"], limit=1)
+    track = (watch.get("tracks") or [{}])[0]
+    return {
+        "title": details.get("title") or track.get("title"),
+        "artists": [a["name"] for a in track.get("artists") or []]
+        or [details.get("author")],
+        "album": (track.get("album") or {}).get("name"),
+        "duration": int(details.get("lengthSeconds") or 0),
+        "videoType": details.get("musicVideoType"),
+    }
+
+
 def getLyrics(payload):
     result = ytmusic.get_lyrics(browseId=payload["id"])
     return result
@@ -36,8 +53,32 @@ def getLyrics(payload):
 # print(ytmusic.get_lyrics(browseId="rn4mVQswfNg"))
 
 
+# Channels that are not full artist profiles (an uploader's channel, such as one a
+# music video comes from) have a "visual" header instead of the "immersive" one
+# get_artist reads; it has the same fields, so it is read as one.
+def _artist_page_request(send):
+    def request(endpoint, body, *args, **kwargs):
+        response = send(endpoint, body, *args, **kwargs)
+        header = response.get("header") or {}
+        if "musicVisualHeaderRenderer" in header and "musicImmersiveHeaderRenderer" not in header:
+            visual = header["musicVisualHeaderRenderer"]
+            visual.setdefault(
+                "subscriptionButton",
+                {"subscribeButtonRenderer": {"channelId": body.get("browseId"), "subscribed": False}},
+            )
+            header["musicImmersiveHeaderRenderer"] = visual
+        return response
+
+    return request
+
+
 def getArtist(payload):
-    result = ytmusic.get_artist(channelId=payload["id"])
+    send = ytmusic._send_request
+    ytmusic._send_request = _artist_page_request(send)
+    try:
+        result = ytmusic.get_artist(channelId=payload["id"])
+    finally:
+        ytmusic._send_request = send
     return result
 
 
@@ -50,7 +91,54 @@ def getArtistAlbums(payload):
 
 def getAlbum(payload):
     result = ytmusic.get_album(browseId=payload["id"])
+    _use_song_ids(result)
     return result
+
+
+# Album tracks now come with the ids of music videos (MUSIC_VIDEO_TYPE_OMV) where they
+# exist, and for most albums that is every track. Those are a different recording: a
+# different length, with intros and scene audio, so lyrics would not line up. The
+# album's audio playlist lists the same tracks, in the same order, as songs
+# (MUSIC_VIDEO_TYPE_ATV), so their ids are swapped in. The video id is kept as
+# "musicVideoId".
+def _use_song_ids(album):
+    playlist_id = album.get("audioPlaylistId")
+    tracks = album.get("tracks") or []
+    if not playlist_id or all(
+        t.get("videoType") == "MUSIC_VIDEO_TYPE_ATV" for t in tracks
+    ):
+        return
+
+    try:
+        songs = ytmusic.get_playlist(playlistId=playlist_id, limit=None)["tracks"]
+    except Exception:
+        return  # keep the video ids rather than fail the album
+
+    # walk both lists in order, matched by title: the playlist can lack tracks that
+    # are unavailable, so positions alone are not enough
+    cursor = 0
+    for track in tracks:
+        match = next(
+            (
+                i
+                for i in range(cursor, len(songs))
+                if songs[i].get("title") == track.get("title")
+            ),
+            None,
+        )
+        if match is None:
+            continue  # no song version: keep the id it came with
+        cursor = match + 1
+
+        song = songs[match]
+        if (
+            track.get("videoType") != "MUSIC_VIDEO_TYPE_ATV"
+            and song.get("videoType") == "MUSIC_VIDEO_TYPE_ATV"
+            and song.get("videoId")
+        ):
+            track["musicVideoId"] = track.get("videoId")
+            track["videoId"] = song["videoId"]
+            track["videoType"] = song["videoType"]
 
 
 def getPlaylist(payload):
@@ -93,6 +181,11 @@ _charts.parse_chart_artist = _parse_chart_entry
 
 def getCharts(payload):
     result = ytmusic.get_charts(country="US")
+    return result
+
+
+def getExplore(payload):
+    result = ytmusic.get_explore()
     return result
 
 

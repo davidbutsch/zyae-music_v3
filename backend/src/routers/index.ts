@@ -1,12 +1,14 @@
 import { AppError, AppErrorResponse, NotFoundError } from "@/types";
-import { NextFunction, Request, Response, Router } from "express";
+import express, { NextFunction, Request, Response, Router } from "express";
 
 import { Logger } from "@/loaders";
+import { coversDir } from "@/shared";
 import { albumsRouter } from "./albums";
 import { authRouter } from "./auth";
 import { artistsRouter } from "./artists";
 import { exploreRouter } from "./explore";
 import { genresRouter } from "./genres";
+import { homeRouter } from "./home";
 import { moodsRouter } from "./moods";
 import { playlistsRouter } from "./playlists";
 import { savedRouter } from "./saved";
@@ -18,6 +20,7 @@ const route = Router();
 
 route.use("/auth/", authRouter);
 route.use("/explore/", exploreRouter);
+route.use("/home/", homeRouter);
 route.use("/saved/", savedRouter);
 
 route.use("/users/", usersRouter);
@@ -30,6 +33,12 @@ route.use("/tracks", tracksRouter);
 route.use("/artists/", artistsRouter);
 route.use("/albums/", albumsRouter);
 route.use("/playlists/", playlistsRouter);
+
+// generated mix covers: a new file name for each version, so they never change
+route.use(
+  "/covers/",
+  express.static(coversDir(), { immutable: true, maxAge: "365d", fallthrough: true })
+);
 
 route.all("*", (_req, _res, next) =>
   next(new NotFoundError("Route not found"))

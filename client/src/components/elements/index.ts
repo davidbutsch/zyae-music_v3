@@ -1,5 +1,6 @@
 export * from "./ImageIcon";
 export * from "./FontIcon";
+export * from "./ExplicitIcon";
 
 export * from "./LinkButton";
 export * from "./IconButton";

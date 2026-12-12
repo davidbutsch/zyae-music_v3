@@ -1,3 +1,14 @@
+/* a music video's cover while its audio plays and the video still loads */
+@keyframes coverPulse {
+  0%,
+  100% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0.7;
+  }
+}
+
 :root {
   --rsbs-backdrop-bg: rgba(0, 0, 0, 0.6);
   --rsbs-bg: rgb(22, 25, 25);
@@ -159,8 +170,9 @@ img {
   }
 }
 
-[data-rsbs-state="closed"],
-[data-rsbs-state="closing"] {
-  /* Allows interactions on the rest of the page before the close transition is finished */
+/* A closing sheet keeps catching taps: tapping the backdrop starts the close
+   before the browser sends its click, which would otherwise land on whatever
+   is underneath (playing a song from a list, say). */
+[data-rsbs-state="closed"] {
   pointer-events: none;
 }

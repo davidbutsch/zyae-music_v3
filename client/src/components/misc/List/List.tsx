@@ -1,10 +1,11 @@
 import { CardView } from "./CardView";
 import { GenericCard } from "@/types";
 import { ListView } from "./ListView";
-import { MouseEventHandler } from "react";
+import { MouseEventHandler, ReactNode } from "react";
 import { StackProps } from "@mui/material";
 import { useNavigate } from "react-router-dom";
 import { useQueue } from "@/features/player";
+import { Track, TrackOptionsButton } from "@/features/tracks";
 
 export type ItemOptions = {
   buttons?: {
@@ -12,7 +13,27 @@ export type ItemOptions = {
     size?: number;
     onClick?: MouseEventHandler<HTMLButtonElement>;
   }[];
+  /** shown in place of the buttons, such as a track's options menu */
+  menu?: ReactNode;
 };
+
+/** A track result as a track (for playing it and for its options menu). */
+export const cardToTrack = (item: GenericCard): Track => ({
+  id: item.id,
+  title: item.title,
+  thumbnails: item.thumbnails,
+  artists: item.artists?.length
+    ? item.artists
+    : [
+        {
+          id: null,
+          name: item.sub.slice(8),
+        },
+      ],
+  album: item.album,
+  isAvailable: true,
+  isExplicit: item.isExplicit,
+});
 
 type ListOptions = {
   items?: GenericCard[];
@@ -35,19 +56,7 @@ export const List = ({
     return {
       onClick: () =>
         item.type == "track"
-          ? playQueue({
-              id: item.id,
-              title: item.title,
-              thumbnails: item.thumbnails,
-              artists: [
-                {
-                  id: null,
-                  name: item.sub.slice(8),
-                },
-              ],
-              isAvailable: true,
-              isExplicit: item.isExplicit,
-            })
+          ? playQueue(cardToTrack(item))
           : navigate(`../../${item.type}/${item.id}`),
 
       ...(item.type == "artist" && {
@@ -66,15 +75,7 @@ export const List = ({
   const defaultItemOptions = (item: GenericCard): ItemOptions => {
     return {
       ...(item.type == "track" && {
-        buttons: [
-          {
-            icon: "fi-rr-menu-dots-vertical",
-            size: 16,
-            onClick: (e) => {
-              e.stopPropagation();
-            },
-          },
-        ],
+        menu: <TrackOptionsButton track={cardToTrack(item)} />,
       }),
     };
   };
@@ -91,7 +92,7 @@ export const List = ({
     return (
       <CardView
         items={items}
-        elementProps={elementProps || defaultElementProps}
+        elementProps={defaultElementProps}
         itemOptions={itemOptions || defaultItemOptions}
       />
     );

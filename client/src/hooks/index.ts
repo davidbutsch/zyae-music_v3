@@ -6,3 +6,4 @@ export * from "./useAppNavigate";
 export * from "./useScroll";
 export * from "./useLocalStorage";
 export * from "./useColorSort";
+export * from "./useLeaveOnError";

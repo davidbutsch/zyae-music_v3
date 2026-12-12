@@ -29,6 +29,8 @@ export const useUnsaveItem = () => {
 
       return { oldSaved };
     },
+    // a genre taken off may no longer be one the user likes
+    onSuccess: () => queryClient.invalidateQueries(["likedGenres"]),
     onError: (_err, _mutationFnParameters, context) => {
       if (context?.oldSaved) {
         queryClient.setQueryData(["saved"], context.oldSaved);

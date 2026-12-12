@@ -4,6 +4,7 @@ import { getThumbnail, newInternalError } from "@/utils";
 import { parseArtist, validate } from "@/shared";
 
 import Joi from "joi";
+import { isSaved, saveItem, savedList } from "../saveItem";
 import { JoiArtistId } from "@/schemas/joi/artists";
 import { UserModel } from "@/models";
 import { ytMusic } from "@/loaders";
@@ -28,20 +29,27 @@ export const saveArtist = async (
 
     const artistId = req.params.artistId;
 
+    // saved already: nothing to add
+    if (isSaved(user.saved, artistId)) {
+      const response: AppResponse<GenericCard[]> = {
+        data: { saved: await savedList(user.id) },
+      };
+      return res.json(response);
+    }
+
     const ytArtist = await ytMusic.getArtist(artistId);
     const artist = await parseArtist(ytArtist, artistId);
 
-    user.saved.push({
+    const saved = await saveItem(user.id, {
       id: artist.id,
       thumbnails: [getThumbnail(artist.thumbnails[0], 256)],
       type: "artist",
       title: artist.name,
       sub: `Artist`,
     });
-    await user.save();
 
     const response: AppResponse<GenericCard[]> = {
-      data: { saved: user.saved },
+      data: { saved },
     };
 
     res.json(response);

@@ -5,14 +5,18 @@ import { deleteSession } from "../api";
 import { signInWithGoogle } from "../helpers";
 import { OptionsList } from "@/features/menus";
 import { useMenu } from "@/features/menus/hooks/useMenu";
-import { useAppSelector } from "@/hooks";
+import { useAppNavigate, useAppSelector } from "@/hooks";
 
 export const AccountControls = (): JSX.Element => {
   const user = useAppSelector((state) => state.user);
 
+  const navigate = useAppNavigate();
+
   const profilePopover = useMenu({ variant: "popover" });
 
   const handleLogOut = async () => {
+    // the user kept for opening offline (see useTokenService)
+    localStorage.removeItem("user");
     try {
       await deleteSession();
     } finally {
@@ -44,6 +48,11 @@ export const AccountControls = (): JSX.Element => {
           <OptionsList
             variant="popover"
             items={[
+              {
+                title: "History",
+                onClick: () => navigate("/history"),
+                icon: "fi-rr-time-past",
+              },
               { title: "Log out", onClick: handleLogOut, icon: "fi-rr-exit" },
             ]}
           />

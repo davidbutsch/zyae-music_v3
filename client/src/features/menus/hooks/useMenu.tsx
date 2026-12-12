@@ -19,6 +19,9 @@ export const useMenu = (props?: UseMenuOptions) => {
 
   const onClose = () => setAnchorEl(undefined);
 
+  // opens from code, next to this element (for a menu opened from another menu)
+  const openAt = (element: HTMLElement) => setAnchorEl(element);
+
   const Element =
     props?.variant === "popover"
       ? PopoverMenu
@@ -37,6 +40,7 @@ export const useMenu = (props?: UseMenuOptions) => {
     elementProps,
     isOpen,
     open: onOpen,
+    openAt,
     close: onClose,
   };
 };

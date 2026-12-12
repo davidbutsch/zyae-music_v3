@@ -10,11 +10,16 @@ export const savePlaylist = (playlistId?: string): Promise<GenericCard[]> =>
     .post(`/saved/playlists/${playlistId}`)
     .then((res) => res.data.data.saved);
 
+/** What saving shows straight away: a playlist, or enough of one (a home radio). */
+type SavablePlaylist = Pick<Playlist, "id" | "title" | "thumbnails"> & {
+  author: { name: string };
+};
+
 export const useSavePlaylist = () => {
   const { setNotification } = useNotification();
 
   return useMutation({
-    onMutate: async (playlist?: Playlist | string) => {
+    onMutate: async (playlist?: SavablePlaylist | string) => {
       await queryClient.cancelQueries(["saved"]);
 
       const oldSaved = queryClient.getQueryData<GenericCard[]>(["saved"]);
@@ -42,6 +47,8 @@ export const useSavePlaylist = () => {
 
       return { oldSaved };
     },
+    // the server's list replaces the guess
+    onSuccess: (saved) => queryClient.setQueryData(["saved"], saved),
     onError: (_err, _mutationFnParameters, context) => {
       if (context?.oldSaved) {
         queryClient.setQueryData(["saved"], context.oldSaved);

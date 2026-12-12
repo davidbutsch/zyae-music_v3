@@ -46,7 +46,9 @@ export const MoodBox = ({ mood }: { mood: Mood }) => {
           variant="translucent"
           sx={{
             ml: "auto",
-            bgcolor: alpha(sortColors(["intensity"])[0].hex, 0.16),
+            bgcolor: alpha(sortColors(["intensity"])[0].hex, 0.12),
+            // the glass rim follows the text colour
+            color: lighten(sortColors(["intensity"])[0].hex, 0.32),
           }}
         >
           <FontIcon
@@ -58,7 +60,9 @@ export const MoodBox = ({ mood }: { mood: Mood }) => {
           <IconButton
             variant="translucent"
             sx={{
-              bgcolor: alpha(sortColors(["intensity"])[0].hex, 0.16),
+              bgcolor: alpha(sortColors(["intensity"])[0].hex, 0.12),
+            // the glass rim follows the text colour
+            color: lighten(sortColors(["intensity"])[0].hex, 0.32),
             }}
             onClick={() =>
               navigate(

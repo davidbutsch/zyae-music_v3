@@ -17,11 +17,14 @@ export const genericCardSchema = new Schema<
     thumbnails: [thumbnailSchema],
     type: {
       type: String,
-      enum: ["playlist", "artist", "album"],
+      enum: ["playlist", "artist", "album", "genre"],
       required: true,
     },
     title: reqString,
     sub: reqString,
+    lastPlayedAt: Date,
+    // a YouTube playlist's, as it was when saved (the user's own are counted live)
+    trackCount: Number,
   },
   { _id: false }
 );

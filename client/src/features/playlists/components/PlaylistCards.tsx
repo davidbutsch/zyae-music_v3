@@ -33,9 +33,11 @@ const StyledTypography = styled(Typography)(({ theme }) =>
 type CardProps = {
   playlist: PlaylistCard;
   carousel: boolean;
+  /** for covers that carry the name themselves (generated mix covers) */
+  hideTitle?: boolean;
 };
 
-export const Card = ({ playlist, carousel }: CardProps) => {
+export const Card = ({ playlist, carousel, hideTitle }: CardProps) => {
   const navigate = useAppNavigate();
 
   const xs = useMediaQuery(theme.breakpoints.only("xs"));
@@ -127,25 +129,38 @@ export const Card = ({ playlist, carousel }: CardProps) => {
       )}
       <ProgressiveImage
         src={playlist.thumbnails[playlist.thumbnails.length - 1].url}
-        sx={{ borderRadius: 1 / 2 }}
-      />
-      <StyledTypography
+        // square from the start, so the card keeps its size while the cover loads
         sx={{
-          mt: { xs: 1, sm: 1.5 },
-
-          fontWeight: 500,
-
-          "@supports(-webkit-line-clamp: 2)": {
-            whiteSpace: "initial",
-            display: "-webkit-box",
-            WebkitLineClamp: "2",
-            WebkitBoxOrient: "vertical",
-          },
+          borderRadius: 1 / 2,
+          width: "100%",
+          aspectRatio: "1",
+          objectFit: "cover",
         }}
+      />
+      {!hideTitle && (
+        <StyledTypography
+          sx={{
+            mt: { xs: 1, sm: 1.5 },
+
+            fontWeight: 500,
+
+            "@supports(-webkit-line-clamp: 2)": {
+              whiteSpace: "initial",
+              display: "-webkit-box",
+              WebkitLineClamp: "2",
+              WebkitBoxOrient: "vertical",
+            },
+          }}
+        >
+          {playlist.title}
+        </StyledTypography>
+      )}
+      <Stack
+        direction="row"
+        spacing={1}
+        alignItems="center"
+        sx={hideTitle ? { mt: { xs: 1, sm: 1.5 } } : undefined}
       >
-        {playlist.title}
-      </StyledTypography>
-      <Stack direction="row" spacing={1} alignItems="center">
         <StyledTypography color="text.secondary">
           {playlist.sub}
         </StyledTypography>
@@ -160,6 +175,7 @@ type PlaylistCardsProps = {
   carousel?: boolean;
   playlists: PlaylistCard[];
   disableSliderButtons?: boolean;
+  hideTitles?: boolean;
   sx?: SxProps;
 };
 
@@ -169,13 +185,19 @@ export const PlaylistCards = ({
   carousel = true,
   playlists,
   disableSliderButtons,
+  hideTitles,
   sx,
 }: PlaylistCardsProps) => {
   const navigate = useAppNavigate();
   const xs = useMediaQuery(theme.breakpoints.only("xs"));
 
   const playlistCards = playlists.map((playlist) => (
-    <Card key={playlist.id} carousel={carousel} playlist={playlist} />
+    <Card
+      key={playlist.id}
+      carousel={carousel}
+      playlist={playlist}
+      hideTitle={hideTitles}
+    />
   ));
 
   if (carousel)

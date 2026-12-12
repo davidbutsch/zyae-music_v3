@@ -2,23 +2,115 @@ import {
   BannerImage,
   Content,
   DelayFade,
+  FontIcon,
   LoadingBubblesPage,
   MobileHeader,
+  Playing,
+  Spinner,
 } from "@/components";
-import { Typography, useMediaQuery } from "@mui/material";
+import { Button, Stack, Typography, useMediaQuery } from "@mui/material";
+import { useSaveGenre, useSavedStatus, useUnsaveItem } from "@/features/saved";
+
+import { DiscoverSlider } from "./DiscoverSlider";
+import { useAppSelector } from "@/hooks";
+import { useGenreDiscover } from "../api/getGenreDiscover";
+import { useQueue } from "@/features/player";
 
 import { AlbumCards } from "@/features/albums";
 import { Genre } from "../types";
 import { MoodBox } from "@/features/moods/components";
 import { PlaylistCards } from "@/features/playlists";
 import { TracksList } from "@/features/tracks";
+import { VideoSlider } from "@/features/search/components/VideoSlider";
 import { insertIf } from "@/utils";
 import { theme } from "@/styles";
 import { useGenre } from "../api/getGenre";
 import { useParams } from "react-router-dom";
 
+const SaveButton = ({ genre }: { genre: Genre }) => {
+  const xs = useMediaQuery(theme.breakpoints.only("xs"));
+
+  const saved = useSavedStatus(genre.params);
+  const saveGenreMutation = useSaveGenre();
+  const unsaveMutation = useUnsaveItem();
+
+  return (
+    <Button
+      fullWidth={xs}
+      sx={{ px: 2, gap: 1.5 }}
+      variant="translucent"
+      onClick={() => {
+        saved
+          ? unsaveMutation.mutate(genre.params)
+          : saveGenreMutation.mutate(genre);
+      }}
+    >
+      <FontIcon icon={`zi-${saved ? "saved-solid" : "save"}`} />
+      {saved ? "saved" : "save"}
+    </Button>
+  );
+};
+
+/** Shuffle (the genre's popular songs) and save, as on album and playlist pages. */
+const GenreOptions = ({ genre }: { genre: Genre }) => {
+  const xs = useMediaQuery(theme.breakpoints.only("xs"));
+  const user = useAppSelector((state) => state.user);
+
+  const { playQueue, status } = useQueue({
+    queueSource: {
+      id: genre.tracks.id,
+      title: `Popular Now – ${genre.title}`,
+      type: "playlist",
+    },
+    options: {
+      shuffle: true,
+      fixedIndex: undefined,
+    },
+  });
+
+  const { queueSource, isPlaying, options } = useAppSelector(
+    (state) => state.player
+  );
+
+  const shuffleActive =
+    isPlaying && queueSource.id == genre.tracks.id && options.shuffle;
+
+  return (
+    <Stack
+      direction="row"
+      alignItems="center"
+      justifyContent={{ xs: "center", sm: "inherit" }}
+      gap={2}
+      mt={-2}
+    >
+      <Button
+        fullWidth={xs}
+        sx={{ px: 2, gap: 1.5 }}
+        variant="translucent"
+        disabled={!genre.tracks.results.length}
+        onClick={() => playQueue()}
+      >
+        {status == "loading" ? (
+          <Spinner size={16} />
+        ) : shuffleActive ? (
+          <Playing />
+        ) : (
+          <FontIcon icon="fi fi-rr-shuffle" />
+        )}
+        Shuffle
+      </Button>
+      {user && <SaveButton genre={genre} />}
+    </Stack>
+  );
+};
+
 const GenreContent = ({ genre }: { genre?: Genre }) => {
   const xs = useMediaQuery(theme.breakpoints.only("xs"));
+  const user = useAppSelector((state) => state.user);
+
+  const { data: discover } = useGenreDiscover(genre?.params || "", {
+    enabled: Boolean(genre && user),
+  });
 
   if (!genre) return <LoadingBubblesPage />;
 
@@ -51,6 +143,7 @@ const GenreContent = ({ genre }: { genre?: Genre }) => {
         >
           Music Genre
         </Typography>
+        <GenreOptions genre={genre} />
 
         {genre.tracks.results.length > 0 && (
           <TracksList
@@ -61,13 +154,32 @@ const GenreContent = ({ genre }: { genre?: Genre }) => {
             }}
             tracks={genre.tracks.results.slice(0, 5)}
             title={"Popular Now"}
+            // shuffling is the Shuffle button at the top of the page
             buttons={[
-              { variant: "shuffle" },
               ...insertIf(genre.tracks.results.length > 5, {
                 variant: "more",
                 moreUrl: `../../playlist/${genre.tracks.id}`,
               }),
             ]}
+          />
+        )}
+        {discover && (
+          <DiscoverSlider title={discover.title} items={discover.items} />
+        )}
+        {!!genre.videos?.results.length && (
+          <VideoSlider
+            videos={genre.videos.results.slice(0, 10)}
+            title={"Music Videos"}
+            queueSource={{
+              id: genre.videos.id,
+              title: `Music Videos – ${genre.title}`,
+              type: "playlist",
+            }}
+            moreUrl={
+              genre.videos.results.length > 10
+                ? `../../playlist/${genre.videos.id}`
+                : undefined
+            }
           />
         )}
         {genre.albums.length > 0 && (

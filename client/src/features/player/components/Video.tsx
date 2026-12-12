@@ -2,8 +2,9 @@ import { env } from "@/config";
 import { Box, BoxProps } from "@mui/material";
 import { useEffect, useRef, useState } from "react";
 
-import { Spinner } from "@/components";
-import { useAppSelector } from "@/hooks";
+import { DelayFade, Spinner } from "@/components";
+import { useAppDispatch, useAppSelector } from "@/hooks";
+import { setLoadingVideo } from "@/stores";
 
 export const Video = (props: BoxProps) => {
   const audio = document.querySelector<HTMLAudioElement>("#audio");
@@ -15,7 +16,15 @@ export const Video = (props: BoxProps) => {
   );
   const playing = queue[activeQueueIndex];
 
+  const dispatch = useAppDispatch();
   const [loading, setLoading] = useState(true);
+
+  // the rest of the player (the small artwork, the player bar) goes by this too
+  useEffect(() => {
+    dispatch(setLoadingVideo(loading));
+  }, [loading]);
+  // a song has no video: nothing to wait for once this is gone
+  useEffect(() => () => void dispatch(setLoadingVideo(false)), []);
 
   // The audio element is the clock, the (silent) video follows it. Small drift is
   // corrected by speeding the video up or slowing it down; it is only seeked when
@@ -58,8 +67,15 @@ export const Video = (props: BoxProps) => {
       video.src = newSrc;
     } else if (video.readyState >= 2) setLoading(false);
 
+    // no video (offline, it cannot load): its thumbnail stays, still
+    const handleError = () => setLoading(false);
+
     video.addEventListener("loadeddata", handleLoadedData);
-    return () => video.removeEventListener("loadeddata", handleLoadedData);
+    video.addEventListener("error", handleError);
+    return () => {
+      video.removeEventListener("loadeddata", handleLoadedData);
+      video.removeEventListener("error", handleError);
+    };
   }, [playing]);
 
   useEffect(() => {
@@ -91,13 +107,28 @@ export const Video = (props: BoxProps) => {
         ref={videoRef}
         id="video"
         style={{
-          width: "auto",
-          height: "100%",
+          display: "block",
+          width: "100%",
+          maxHeight: "100%",
+          aspectRatio: "16 / 9",
+          objectFit: "contain",
+          // edge to edge, no frame: where the screen is wider than the video
+          // (letterboxed), the sides stay clear rather than black bars
+          background: "transparent",
+          // darkened behind the spinner while the audio loads, like a song's
+          // artwork; once the audio plays, the cover pulses until the video comes
+          filter: loadingAudio ? "brightness(25%)" : "none",
+          transition: "filter .3s",
+          animation:
+            loading && !loadingAudio
+              ? "coverPulse 1.6s ease-in-out infinite"
+              : "none",
         }}
       />
-      {/* while the audio loads the player already shows its own spinner */}
-      {loading && !loadingAudio && (
-        <Box
+      {loadingAudio && (
+        <DelayFade
+          in={!!loadingAudio}
+          delay={1000}
           sx={{
             position: "absolute",
             inset: 0,
@@ -107,7 +138,7 @@ export const Video = (props: BoxProps) => {
           }}
         >
           <Spinner />
-        </Box>
+        </DelayFade>
       )}
     </Box>
   );

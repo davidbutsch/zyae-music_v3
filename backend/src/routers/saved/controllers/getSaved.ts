@@ -3,6 +3,7 @@ import { NextFunction, Request, Response } from "express";
 
 import { UserModel } from "@/models";
 import { newInternalError } from "@/utils";
+import { withPlaylistDetails } from "@/shared";
 
 export const getSaved = async (
   _req: Request,
@@ -15,7 +16,7 @@ export const getSaved = async (
     if (!user) throw new NotFoundError("User not found");
 
     const response: AppResponse<GenericCard[]> = {
-      data: { saved: user.saved },
+      data: { saved: await withPlaylistDetails(user.saved) },
     };
 
     res.json(response);

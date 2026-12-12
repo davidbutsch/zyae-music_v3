@@ -2,6 +2,7 @@ import { PayloadAction, createSlice } from "@reduxjs/toolkit";
 
 import { QueueSource } from "@/features/player";
 import { Track } from "@/features/tracks";
+import { savedQueue } from "./playbackStorage";
 
 const fisherYatesShuffle = (queue: Player["queue"], fixedIndex?: number) => {
   for (let i = queue.length - 1; i > 0; i--) {
@@ -16,13 +17,15 @@ const fisherYatesShuffle = (queue: Player["queue"], fixedIndex?: number) => {
   return queue;
 };
 
-type Player = {
+export type Player = {
   isPlaying: boolean;
   queue: Track[];
   oldQueue: Track[];
   activeQueueIndex: number;
   queueSource: QueueSource;
   loadingAudio: Boolean;
+  /** a music video's video (not its audio) has not loaded yet */
+  loadingVideo: boolean;
   options: {
     shuffle: Boolean;
     loop: Boolean;
@@ -36,10 +39,13 @@ const initialState: Player = {
   activeQueueIndex: 0,
   queueSource: { title: "Suggested tracks" },
   loadingAudio: false,
+  loadingVideo: false,
   options: {
     shuffle: false,
     loop: false,
   },
+  // the last session's queue, paused (see playbackStorage)
+  ...savedQueue,
 };
 
 const playerSlice = createSlice({
@@ -85,6 +91,31 @@ const playerSlice = createSlice({
       state.queue = [...firstHalf, ...action.payload, ...secondHalf];
       // state.activeQueueIndex;
     },
+    // takes the track at this place out of the queue (and out of the order
+    // turning shuffle off goes back to)
+    removeFromQueue: (state, action: PayloadAction<number>) => {
+      const index = action.payload;
+      const [removed] = state.queue.splice(index, 1);
+      if (!removed) return;
+      if (index < state.activeQueueIndex) state.activeQueueIndex--;
+
+      if (state.options.shuffle) {
+        const old = state.oldQueue.findIndex((track) => track.id === removed.id);
+        if (old >= 0) state.oldQueue.splice(old, 1);
+      }
+    },
+    // moves the track at one place in the queue to another
+    moveInQueue: (state, action: PayloadAction<{ from: number; to: number }>) => {
+      const { from, to } = action.payload;
+      const active = state.activeQueueIndex;
+      const [moved] = state.queue.splice(from, 1);
+      if (!moved) return;
+      state.queue.splice(to, 0, moved);
+
+      if (from === active) state.activeQueueIndex = to;
+      else if (from < active && to >= active) state.activeQueueIndex--;
+      else if (from > active && to <= active) state.activeQueueIndex++;
+    },
     clearQueue: (state, _action: PayloadAction<void>) => {
       state.queue = [];
       state.activeQueueIndex = 0;
@@ -105,6 +136,9 @@ const playerSlice = createSlice({
     },
     setLoadingAudio: (state, action: PayloadAction<boolean>) => {
       state.loadingAudio = action.payload;
+    },
+    setLoadingVideo: (state, action: PayloadAction<boolean>) => {
+      state.loadingVideo = action.payload;
     },
     setShuffle: (state, action: PayloadAction<Boolean>) => {
       const enableShuffle = () => {
@@ -140,10 +174,13 @@ export const {
   setActiveQueueIndex,
   setQueueSource,
   addToQueue,
+  removeFromQueue,
+  moveInQueue,
   clearQueue,
   skipForward,
   skipBackward,
   setLoadingAudio,
+  setLoadingVideo,
   setShuffle,
 } = playerSlice.actions;
 

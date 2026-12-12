@@ -1,16 +1,23 @@
 import { MenuHeader, OptionItem, OptionsList } from "@/features/menus";
-import { useAddToPlaylist, useRemoveFromPlaylist } from "@/features/playlists";
-import { useAppDispatch, useAppNavigate, useAppSelector } from "@/hooks";
+import { PlaylistPicker } from "@/features/playlists/components/PlaylistPicker";
+import { useAppDispatch, useAppNavigate } from "@/hooks";
+import { useRef } from "react";
 
 import { FontIcon } from "@/components";
-import { env } from "@/config";
+import { downloadTrack } from "@/utils";
 import { ArtistText } from "@/features/artists";
 import { useMenu } from "@/features/menus/hooks/useMenu";
 import { useNotification } from "@/providers";
 import { addToQueue } from "@/stores";
+import { useRadio } from "@/features/player";
 import { IconButton } from "@mui/material";
+import {
+  downloadTrackOffline,
+  removeTrackDownload,
+  useOffline,
+  useTrackDownload,
+} from "@/features/offline";
 import { Track } from "..";
-import { useTrackSavedStatus } from "../hooks";
 
 export const TrackOptionsButton = ({ track }: { track?: Track }) => {
   const navigate = useAppNavigate();
@@ -18,13 +25,14 @@ export const TrackOptionsButton = ({ track }: { track?: Track }) => {
 
   const trackOptionsMenu = useMenu();
   const artistsMenu = useMenu();
-
-  const user = useAppSelector((state) => state.user);
-  const addToPlaylistMutation = useAddToPlaylist(user?.tracksId!);
-  const removeFromPlaylistMutation = useRemoveFromPlaylist(user?.tracksId!);
-  const saved = useTrackSavedStatus(track?.id);
+  const playlistMenu = useMenu();
+  // the playlist drawer opens next to this button once this menu has closed
+  const buttonRef = useRef<HTMLButtonElement>(null);
 
   const { setNotification } = useNotification();
+  const { startRadio } = useRadio();
+  const download = useTrackDownload(track?.id);
+  const offline = useOffline();
 
   const artistsOptions =
     track?.artists.map((artist) => ({
@@ -37,24 +45,12 @@ export const TrackOptionsButton = ({ track }: { track?: Track }) => {
 
   const trackOptions: OptionItem[] = [
     {
-      icon: saved ? "zi-saved-solid" : "zi-save",
-      title: saved ? "Remove from Saved Tracks" : "Add to Saved Tracks",
-      onClick: () => {
-        if (track)
-          if (saved) removeFromPlaylistMutation.mutate(track?.id);
-          else addToPlaylistMutation.mutate(track);
-      },
-      disabled: !Boolean(track),
-    },
-    {
       icon: "zi-save",
       title: "Add to playlist",
       onClick: () => {
-        setNotification({
-          message: "Not implemented",
-          icon: "fi-rr-exclamation",
-        });
+        if (buttonRef.current) playlistMenu.openAt(buttonRef.current);
       },
+      disabled: !track,
     },
     {
       icon: "fi-rr-plus",
@@ -68,6 +64,20 @@ export const TrackOptionsButton = ({ track }: { track?: Track }) => {
           dispatch(addToQueue([track]));
         }
       },
+    },
+    {
+      icon: "fi-rr-broadcast-tower",
+      title: "Start radio",
+      onClick: () => {
+        if (!track) return;
+        // it takes a few seconds to make: say it is coming
+        setNotification({
+          message: `Starting ${track.title} Radio`,
+          icon: "fi-rr-broadcast-tower",
+        });
+        startRadio(track);
+      },
+      disabled: !track,
     },
     {
       icon: "fi-rs-record-vinyl",
@@ -85,11 +95,40 @@ export const TrackOptionsButton = ({ track }: { track?: Track }) => {
         else artistsMenu.open(e);
       },
     },
+    // for offline use; with an album or playlist it goes with them
+    download.own
+      ? {
+          icon: "fi-rr-trash",
+          title: "Remove download",
+          onClick: () => {
+            if (!track) return;
+            removeTrackDownload(track.id);
+            setNotification({
+              message: "Download removed",
+              thumbnail: track.thumbnails[0].url,
+            });
+          },
+        }
+      : {
+          icon: "fi-rr-download",
+          title: download.status == "downloaded" ? "Downloaded" : "Download",
+          disabled: !track || offline || download.status == "downloaded",
+          onClick: () => {
+            if (!track) return;
+            downloadTrackOffline(track);
+            setNotification({
+              message: "Downloading",
+              thumbnail: track.thumbnails[0].url,
+            });
+          },
+        },
+    // the audio file itself, to keep outside the app
     {
-      icon: "fi-rr-download",
-      title: "Download",
+      icon: "fi-rr-file-download",
+      title: "Save as file",
+      disabled: offline,
       onClick: () => {
-        window.open(`${env.API_URL}/tracks/${track?.id}/download`);
+        downloadTrack(track);
       },
     },
     {
@@ -121,7 +160,9 @@ export const TrackOptionsButton = ({ track }: { track?: Track }) => {
       >
         <OptionsList variant="sheet" items={trackOptions} />
       </trackOptionsMenu.Element>
+      <PlaylistPicker track={track} menu={playlistMenu} />
       <IconButton
+        ref={buttonRef}
         onClick={(e) => {
           e.stopPropagation();
           trackOptionsMenu.open(e);

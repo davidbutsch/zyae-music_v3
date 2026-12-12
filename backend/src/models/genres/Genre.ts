@@ -19,9 +19,21 @@ export const genreSchema = new Schema<GenreSchema, GenreModel>({
     id: reqString,
     results: [trackSchema],
   },
+  videos: {
+    id: String,
+    results: [trackSchema],
+  },
   albums: [albumCardSchema],
   playlists: [playlistCardSchema],
   moods: [{ type: Types.ObjectId, ref: "Mood" }],
+  artists: [new Schema({ id: String, count: Number }, { _id: false })],
+  artistsAt: Date,
+  featured: [
+    new Schema(
+      { id: String, title: String, thumbnails: [thumbnailSchema], artists: [String] },
+      { _id: false }
+    ),
+  ],
 });
 
 export const GenreModel = model<GenreSchema, GenreModel>("Genre", genreSchema);

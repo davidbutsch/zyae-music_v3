@@ -1,26 +1,27 @@
 import { Components, Theme, alpha } from "@mui/material";
 
 import { colors } from "../colors";
+import { glassStyle } from "../glass";
 import { sizes } from "../sizes";
 import { theme } from "..";
 
-const translucentStyle = (color = colors.accent) =>
-  theme.unstable_sx({
-    bgcolor: alpha(color, 0.08),
-    color: color,
-    "&:hover": {
-      bgcolor: alpha(color, 0.16),
-    },
-  });
+// translucent and outlined ("halo") buttons are both glass now; outlined is lighter
+const translucentStyle = (color = colors.accent) => glassStyle(color);
 
-const outlinedStyle = (color = colors.accent) =>
+// MUI draws its own border on outlined buttons: the glass rim replaces it
+const outlinedStyle = (color = colors.accent) => ({
+  ...glassStyle(color, 0.6),
+  border: "none",
+  "&:hover": { ...glassStyle(color, 0.6)["&:hover"], border: "none" },
+});
+
+// filled buttons keep their colour and gain the same rim
+const containedStyle = () =>
   theme.unstable_sx({
-    color: color,
-    border: `1px solid ${alpha(color, 0.25)}`,
-    "&:hover": {
-      bgcolor: alpha(color, 0.16),
-      border: `1px solid ${alpha(color, 0)}`,
-    },
+    boxShadow: `inset 0 0.5px 0 ${alpha("#fff", 0.36)}, inset 0 -0.5px 0 ${alpha(
+      "#000",
+      0.12
+    )}, 0 2px 10px ${alpha("#000", 0.16)}`,
   });
 
 export const MuiButton: Components<Theme>["MuiButton"] = {
@@ -51,6 +52,7 @@ export const MuiButton: Components<Theme>["MuiButton"] = {
       if (variant === "translucent")
         styles.push(translucentStyle(colors[color]));
       if (variant === "outlined") styles.push(outlinedStyle(colors[color]));
+      if (variant === "contained") styles.push(containedStyle());
 
       return styles;
     },

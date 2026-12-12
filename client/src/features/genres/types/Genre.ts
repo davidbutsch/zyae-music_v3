@@ -9,6 +9,7 @@ export type Genre = {
   title: string;
   thumbnails: Thumbnail[];
   tracks: { id: string; results: Track[] };
+  videos?: { id: string; results: Track[] };
   albums: AlbumCard[];
   playlists: PlaylistCard[];
   moods: Mood[];

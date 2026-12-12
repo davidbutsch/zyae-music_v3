@@ -1,21 +1,15 @@
-import { useEffect, useState } from "react";
+import { useMemo } from "react";
+import { useSaved } from "../api/getSaved";
 
-import { PlaylistCard } from "@/features/playlists";
-import { useQuery } from "@tanstack/react-query";
-
+/** Whether an item is in the user's library: loads the library once, then follows the cache. */
 export const useSavedStatus = (itemId?: string) => {
-  const [isSaved, setIsSaved] = useState(false);
-
-  const { data: savedItems } = useQuery<PlaylistCard[]>(["saved"], {
-    enabled: false,
+  const { data: savedItems } = useSaved({
+    staleTime: 5 * 60 * 1000,
+    retry: false,
   });
 
-  useEffect(() => {
-    if (savedItems) {
-      const saved = savedItems.find((savedItem) => savedItem.id == itemId);
-      setIsSaved(Boolean(saved));
-    }
-  }, [savedItems, itemId]);
-
-  return isSaved;
+  return useMemo(
+    () => Boolean(itemId && savedItems?.some((item) => item.id == itemId)),
+    [savedItems, itemId]
+  );
 };

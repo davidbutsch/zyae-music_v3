@@ -12,7 +12,7 @@ import { NextFunction, Request, Response } from "express";
 import Joi from "joi";
 import { PlaylistModel } from "@/models";
 import { newInternalError } from "@/utils";
-import { validate } from "@/shared";
+import { updateTracksCover, validate } from "@/shared";
 
 export const addToPlaylist = async (
   req: Request,
@@ -48,6 +48,7 @@ export const addToPlaylist = async (
     else {
       playlist.tracks.unshift(track);
       playlist.trackCount = playlist.tracks.length;
+      await updateTracksCover(playlist);
       await playlist.save();
 
       const response: AppResponse<Playlist> = {

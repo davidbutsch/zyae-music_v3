@@ -21,12 +21,18 @@ type Drag = {
   startX: number;
   startTime: number;
   width: number;
+  // where the finger is now, as a time
+  time: number;
 };
 
-// Apple Music style scrubber: a pill shaped bar without a thumb that grows while
+// Apple Music style scrubber: a pill shaped bar without a thumb that brightens while
 // held. Dragging moves the position by how far the finger travels, starting from
 // where it is, so touching anywhere on the bar never makes it jump. A mouse click
 // still jumps to the clicked spot. The audio is only seeked when the drag ends.
+//
+// The position is painted straight onto the DOM every frame, never through React
+// state or `sx`: each new `sx` value makes MUI add a new CSS rule to the page, and
+// doing that 60 times a second while a song played made the whole interface lag.
 export const PlayerSlider = ({ sx }: { sx?: SxProps }) => {
   const xs = useMediaQuery(theme.breakpoints.only("xs"));
 
@@ -37,21 +43,70 @@ export const PlayerSlider = ({ sx }: { sx?: SxProps }) => {
   );
   const playingId = queue[activeQueueIndex]?.id;
 
-  const [currentTime, setCurrentTime] = useState(audio?.currentTime || 0);
-  const [duration, setDuration] = useState(audio?.duration || 0);
-  // position shown while dragging, null when not dragging
-  const [dragTime, setDragTime] = useState<number | null>(null);
-  const drag = useRef<Drag | null>(null);
+  // only changes on press and release, the one thing React renders
+  const [active, setActive] = useState(false);
 
-  // follow the audio every frame (React skips the render when nothing changed)
+  const drag = useRef<Drag | null>(null);
+  // where a finished drag seeked to, shown until the audio has actually got there;
+  // otherwise the bar snaps back to the old position for a moment on release
+  const seekTarget = useRef<number | null>(null);
+  const loading = useRef(loadingAudio);
+  loading.current = !!loadingAudio;
+
+  const fillRef = useRef<HTMLDivElement | null>(null);
+  const elapsedRef = useRef<HTMLSpanElement | null>(null);
+  const remainingRef = useRef<HTMLSpanElement | null>(null);
+  const painted = useRef({ progress: -1, elapsed: "", remaining: "" });
+  // a render may swap the elements (e.g. the layout changing), so repaint them all
+  painted.current = { progress: -1, elapsed: "", remaining: "" };
+
+  const getTotal = () =>
+    !audio || loading.current || !Number.isFinite(audio.duration)
+      ? 0
+      : audio.duration;
+
+  const getTime = () => {
+    if (!audio || loading.current) return 0;
+    if (drag.current) return drag.current.time;
+
+    if (
+      seekTarget.current !== null &&
+      !audio.seeking &&
+      Math.abs(audio.currentTime - seekTarget.current) < 1
+    )
+      seekTarget.current = null;
+
+    return seekTarget.current ?? audio.currentTime;
+  };
+
+  // write only what changed
+  const paint = () => {
+    const total = getTotal();
+    const time = getTime();
+    const progress = total > 0 ? Math.min(Math.max(time / total, 0), 1) : 0;
+    const elapsed = formatDuration(time);
+    const remaining =
+      total > 0 ? `-${formatDuration(Math.max(total - time, 0))}` : "-:--";
+
+    if (fillRef.current && painted.current.progress !== progress) {
+      fillRef.current.style.transform = `scaleX(${progress})`;
+      painted.current.progress = progress;
+    }
+    if (elapsedRef.current && painted.current.elapsed !== elapsed) {
+      elapsedRef.current.textContent = elapsed;
+      painted.current.elapsed = elapsed;
+    }
+    if (remainingRef.current && painted.current.remaining !== remaining) {
+      remainingRef.current.textContent = remaining;
+      painted.current.remaining = remaining;
+    }
+  };
+
   useEffect(() => {
     let frame: number;
 
     const update = () => {
-      if (audio) {
-        setCurrentTime(audio.currentTime);
-        setDuration(Number.isFinite(audio.duration) ? audio.duration : 0);
-      }
+      paint();
       frame = requestAnimationFrame(update);
     };
     update();
@@ -62,18 +117,15 @@ export const PlayerSlider = ({ sx }: { sx?: SxProps }) => {
   // a new track starts at 0, whatever the old position or an unfinished drag
   useEffect(() => {
     drag.current = null;
-    setDragTime(null);
-    setCurrentTime(0);
+    seekTarget.current = null;
+    setActive(false);
+    paint();
   }, [playingId]);
 
   if (!audio) return;
 
-  // until the new track has loaded, the element can still report the old one
-  const time = loadingAudio ? 0 : dragTime ?? currentTime;
-  const total = loadingAudio ? 0 : duration;
-  const progress = total > 0 ? Math.min(Math.max(time / total, 0), 1) : 0;
-
   const timeAt = (clientX: number) => {
+    const total = getTotal();
     if (!drag.current || total <= 0) return 0;
     const dx = clientX - drag.current.startX;
     const t = drag.current.startTime + (dx / drag.current.width) * total;
@@ -81,13 +133,14 @@ export const PlayerSlider = ({ sx }: { sx?: SxProps }) => {
   };
 
   const handlePointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
+    const total = getTotal();
     if (total <= 0 || drag.current) return;
 
     const rect = e.currentTarget.getBoundingClientRect();
     const startTime =
       e.pointerType === "mouse"
         ? Math.min(Math.max((e.clientX - rect.left) / rect.width, 0), 1) * total
-        : time;
+        : getTime();
 
     e.currentTarget.setPointerCapture(e.pointerId);
     drag.current = {
@@ -95,13 +148,14 @@ export const PlayerSlider = ({ sx }: { sx?: SxProps }) => {
       startX: e.clientX,
       startTime,
       width: rect.width,
+      time: startTime,
     };
-    setDragTime(startTime);
+    setActive(true);
   };
 
   const handlePointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
     if (drag.current?.pointerId !== e.pointerId) return;
-    setDragTime(timeAt(e.clientX));
+    drag.current.time = timeAt(e.clientX);
   };
 
   const handlePointerUp = (e: React.PointerEvent<HTMLDivElement>) => {
@@ -109,21 +163,31 @@ export const PlayerSlider = ({ sx }: { sx?: SxProps }) => {
 
     const moved = e.clientX !== drag.current.startX;
     // a tap (no movement) on a touch screen leaves the position alone
-    if (moved || e.pointerType === "mouse") audio.currentTime = timeAt(e.clientX);
+    if (moved || e.pointerType === "mouse") {
+      const target = timeAt(e.clientX);
+      seekTarget.current = target;
+      audio.currentTime = target;
+
+      // never stay stuck on the target if the seek does not land where expected
+      setTimeout(() => {
+        if (seekTarget.current === target) seekTarget.current = null;
+      }, 3000);
+    }
 
     drag.current = null;
-    setDragTime(null);
+    setActive(false);
+    paint();
   };
 
   const handlePointerCancel = () => {
     drag.current = null;
-    setDragTime(null);
+    setActive(false);
   };
 
-  const active = dragTime !== null;
-
-  const label = (text: string) => (
+  const label = (ref: React.MutableRefObject<HTMLSpanElement | null>) => (
     <Typography
+      component="span"
+      ref={ref}
       fontSize={13}
       fontWeight={500}
       sx={{
@@ -132,9 +196,7 @@ export const PlayerSlider = ({ sx }: { sx?: SxProps }) => {
         fontVariantNumeric: "tabular-nums",
         transition: "opacity .2s",
       }}
-    >
-      {text}
-    </Typography>
+    />
   );
 
   const slider = (
@@ -148,7 +210,7 @@ export const PlayerSlider = ({ sx }: { sx?: SxProps }) => {
         width: "100%",
         // the touch area is much taller than the bar itself
         py: 1.5,
-        cursor: total > 0 ? "pointer" : "default",
+        cursor: "pointer",
         touchAction: "none",
         userSelect: "none",
         WebkitTapHighlightColor: "transparent",
@@ -157,31 +219,29 @@ export const PlayerSlider = ({ sx }: { sx?: SxProps }) => {
       <Box
         sx={{
           position: "relative",
-          height: active ? 12 : 7,
-          mx: active ? -0.5 : 0,
+          height: 7,
           borderRadius: 999,
           overflow: "hidden",
-          bgcolor: "rgba(255, 255, 255, .2)",
-          transition: "height .25s ease, margin .25s ease",
+          bgcolor: active ? "rgba(255, 255, 255, .3)" : "rgba(255, 255, 255, .2)",
+          transition: "background-color .25s ease",
         }}
       >
         <Box
+          ref={fillRef}
           sx={{
             position: "absolute",
             inset: 0,
             bgcolor: colors.accent,
             opacity: active ? 1 : 0.65,
             transformOrigin: "left",
-            transform: `scaleX(${progress})`,
             transition: "opacity .25s ease",
             willChange: "transform",
           }}
+          style={{ transform: "scaleX(0)" }}
         />
       </Box>
     </Box>
   );
-
-  const remaining = `-${formatDuration(Math.max(total - time, 0))}`;
 
   return xs ? (
     <Box sx={{ width: "100%", ...sx }}>
@@ -194,8 +254,8 @@ export const PlayerSlider = ({ sx }: { sx?: SxProps }) => {
           justifyContent: "space-between",
         }}
       >
-        {label(formatDuration(time))}
-        {label(total > 0 ? remaining : "-:--")}
+        {label(elapsedRef)}
+        {label(remainingRef)}
       </Box>
     </Box>
   ) : (
@@ -205,9 +265,9 @@ export const PlayerSlider = ({ sx }: { sx?: SxProps }) => {
       gap={1.5}
       sx={{ width: { sm: "35vw" }, ...sx }}
     >
-      {label(formatDuration(time))}
+      {label(elapsedRef)}
       {slider}
-      {label(total > 0 ? remaining : "-:--")}
+      {label(remainingRef)}
     </Stack>
   );
 };

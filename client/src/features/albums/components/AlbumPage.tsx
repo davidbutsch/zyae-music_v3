@@ -11,15 +11,23 @@ import {
   ProgressiveImage,
   Spinner,
 } from "@/components";
-import { useAppSelector, useColorSort, useScroll } from "@/hooks";
+import { useAppSelector, useColorSort, useLeaveOnError, useScroll } from "@/hooks";
 import { useSaveAlbum, useSavedStatus, useUnsaveItem } from "@/features/saved";
 
 import { BlurBackground } from "@/components/misc/BlurBackground";
 import { DescriptionBox } from "@/components";
-import { TracksList } from "@/features/tracks";
+import { TrackSearchDrawer, TracksList } from "@/features/tracks";
+import { useMenu } from "@/features/menus/hooks/useMenu";
 import { theme } from "@/styles";
 import { useParams } from "react-router-dom";
 import { useQueue } from "@/features/player";
+import {
+  CollectionDownloadButton,
+  isOffline,
+  syncCollection,
+  useCollectionDownloadOption,
+} from "@/features/offline";
+import { useEffect } from "react";
 
 const AlbumHead = ({ album }: { album: Album }) => {
   const xs = useMediaQuery(theme.breakpoints.only("xs"));
@@ -201,6 +209,7 @@ const AlbumOptions = ({ album }: { album: Album }) => {
         Shuffle
       </Button>
       <SaveButton album={album} />
+      <CollectionDownloadButton item={album} type="album" />
     </Stack>
   );
 };
@@ -269,13 +278,19 @@ export const AlbumPage = () => {
 
   const { albumId } = useParams();
   if (!albumId) return;
-  const { data: album } = useAlbum(albumId);
+  const { data: album, isError } = useAlbum(albumId);
+  useLeaveOnError(isError, "Couldn't load this album");
 
-  console.log(album);
+  // downloaded: its download follows the album as loaded now
+  useEffect(() => {
+    if (album && !isOffline()) syncCollection(album, "album");
+  }, [album]);
+  const downloadOption = useCollectionDownloadOption(album, "album");
 
   const saved = useSavedStatus(album?.id);
   const saveAlbumMutation = useSaveAlbum();
   const unsaveMutation = useUnsaveItem();
+  const searchMenu = useMenu({ variant: xs ? "sheet" : "popup" });
 
   return (
     <Content
@@ -284,6 +299,16 @@ export const AlbumPage = () => {
         pt: "48px !important",
       }}
     >
+      {album && (
+        <TrackSearchDrawer
+          menu={searchMenu}
+          head={album.title}
+          sub={`${album.type} • ${ArtistText({ artists: album.artists })}`}
+          thumbnail={album.thumbnails[album.thumbnails.length - 1]?.url}
+          tracks={album.tracks}
+          queueSource={{ id: album.id, title: album.title, type: "album" }}
+        />
+      )}
       {xs && (
         <MobileHeader
           head={album?.title || ""}
@@ -299,12 +324,18 @@ export const AlbumPage = () => {
             },
             items: [
               {
+                icon: "fi-rr-search",
+                title: "Search",
+                onClick: searchMenu.open,
+              },
+              {
                 icon: saved ? "zi-saved-solid" : "zi-save",
                 title: saved ? "Remove from Saved" : "Add to Saved",
                 onClick: saved
                   ? () => unsaveMutation.mutate(albumId)
                   : () => saveAlbumMutation.mutate(album),
               },
+              downloadOption,
               {
                 icon: "zi-share",
                 title: "Share",

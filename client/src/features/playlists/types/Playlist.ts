@@ -25,6 +25,8 @@ export type Playlist = {
   compressed?: boolean;
   permissions?: AccessControlList<PlaylistAccessOptions>;
   userAccess: PlaylistAccessOptions[];
+  /** set on a radio: the song it is made from */
+  radio?: { seedId: string };
 };
 
 export type ResponsePlaylist = PartialBy<Playlist, "permissions"> & {

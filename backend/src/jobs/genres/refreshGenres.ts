@@ -85,6 +85,25 @@ export const refreshGenres = async () => {
           compressed: true,
         });
 
+      var musicVideosPlaylist = await PlaylistModel.findOne({
+        title: `Music Videos – ${card.title}`,
+      });
+
+      if (musicVideosPlaylist) {
+        musicVideosPlaylist.tracks = ytGenre.videos;
+        musicVideosPlaylist.trackCount = ytGenre.videos.length;
+        musicVideosPlaylist.save();
+      } else
+        musicVideosPlaylist = await createPlaylist({
+          title: `Music Videos – ${card.title}`,
+          author: {
+            name: "Zyae Music",
+            id: null,
+          },
+          tracks: ytGenre.videos,
+          compressed: true,
+        });
+
       const genre: Genre = {
         ...ytGenre,
         title: card.title,
@@ -101,6 +120,7 @@ export const refreshGenres = async () => {
           },
         ],
         tracks: { id: popularNowPlaylist.id, results: ytGenre.tracks },
+        videos: { id: musicVideosPlaylist.id, results: ytGenre.videos },
         moods: card.moods,
       };
 

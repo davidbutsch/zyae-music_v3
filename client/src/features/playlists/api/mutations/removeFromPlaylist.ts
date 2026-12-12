@@ -41,6 +41,18 @@ export const useRemoveFromPlaylist = (playlistId: string) => {
         queryClient.setQueryData(["playlist", playlistId], context.oldPlaylist);
       }
     },
+    // the saved list shows how many songs each playlist has
+    // the server redraws the cover from the songs: keep the new one
+    onSuccess: (playlist: Playlist) => {
+      const old = queryClient.getQueryData<Playlist>(["playlist", playlistId]);
+      if (old && playlist?.thumbnails)
+        queryClient.setQueryData(["playlist", playlistId], {
+          ...old,
+          thumbnails: playlist.thumbnails,
+          palette: playlist.palette,
+        });
+    },
+    onSettled: () => queryClient.invalidateQueries(["saved"]),
     mutationFn: (trackId) => removeFromPlaylist(playlistId, trackId),
   });
 };

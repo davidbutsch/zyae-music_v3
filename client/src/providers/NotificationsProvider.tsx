@@ -6,6 +6,8 @@ export type AppNotification = {
   message: string;
   thumbnail?: string;
   icon?: string;
+  // replaces the Close button, e.g. "Change" after saving a song
+  action?: { label: string; onClick: () => void };
 };
 
 const NotificationsContext = createContext<{

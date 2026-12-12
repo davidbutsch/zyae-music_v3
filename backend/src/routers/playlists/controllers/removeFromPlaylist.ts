@@ -5,7 +5,7 @@ import { NextFunction, Request, Response } from "express";
 import Joi from "joi";
 import { PlaylistModel } from "@/models";
 import { newInternalError } from "@/utils";
-import { validate } from "@/shared";
+import { updateTracksCover, validate } from "@/shared";
 
 export const removeFromPlaylist = async (
   req: Request,
@@ -31,6 +31,7 @@ export const removeFromPlaylist = async (
 
     playlist.tracks = playlist.tracks.filter((track) => track.id !== trackId);
     playlist.trackCount = playlist.tracks.length;
+    await updateTracksCover(playlist);
     await playlist.save();
 
     const response: AppResponse<Playlist> = {

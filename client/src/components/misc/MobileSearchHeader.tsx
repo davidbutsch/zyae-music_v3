@@ -149,7 +149,8 @@ const SearchBar = ({
         onCancel={() => navigate(`../${filter || filters[0]}`)}
         sx={{ width: "100%" }}
       />
-      <Collapse in={persistFilters || !!query}>
+      {/* a single filter (a search with nothing to filter by) needs no chips */}
+      <Collapse in={filters.length > 1 && (persistFilters || !!query)}>
         <Filters filters={filters} />
       </Collapse>
     </Stack>
@@ -210,7 +211,8 @@ export const MobileSearchHeader = (props: MobileSearchHeaderProps) => {
           35px + 
           90px + 
           ${
-            props.searchOptions.persistFilters || !!props.basicOptions.query
+            props.searchOptions.filters.length > 1 &&
+            (props.searchOptions.persistFilters || !!props.basicOptions.query)
               ? "32px + 12px"
               : "0px"
           } - 

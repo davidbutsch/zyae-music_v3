@@ -55,10 +55,15 @@ export const PlaylistDetails = ({
         }}
       >
         <ProgressiveImage
-          src="/images/playlists/default-playlist.png"
+          src={
+            playlist?.thumbnails[playlist.thumbnails.length - 1]?.url ||
+            "/images/playlists/default-playlist.png"
+          }
           width={64}
+          height={64}
           sx={{
             borderRadius: 1 / 2,
+            objectFit: "cover",
           }}
         />
         <Box>

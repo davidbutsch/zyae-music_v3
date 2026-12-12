@@ -3,7 +3,7 @@ import { useLocation, useNavigate } from "react-router-dom";
 
 import { FontIcon } from "@/components";
 import { colors } from "@/styles";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 
 export const NavBar = ({ hidden }: { hidden: boolean }): JSX.Element => {
   const location = useLocation();
@@ -39,7 +39,27 @@ export const NavBar = ({ hidden }: { hidden: boolean }): JSX.Element => {
       original: "/search",
     },
   ]);
-  const [activeRoute, setActiveRoute] = useState("home");
+  // the tab whose section a path belongs to ("/" only matches home exactly)
+  const categoryOf = (pathname: string) =>
+    routes.find(
+      (route) =>
+        route.original != "/" &&
+        (pathname == route.original ||
+          pathname.startsWith(`${route.original}/`))
+    )?.category;
+
+  // start on the tab of the page the app opened on, not always home: otherwise
+  // the first tab switch remembers e.g. a search page as home's last page
+  const [activeRoute, setActiveRoute] = useState(
+    () => categoryOf(location.pathname) || "home"
+  );
+
+  // follow links that land on another tab's page (e.g. "/" or "/search/...")
+  useEffect(() => {
+    const category =
+      location.pathname == "/" ? "home" : categoryOf(location.pathname);
+    if (category) setActiveRoute(category);
+  }, [location.pathname]);
 
   return (
     <Grid

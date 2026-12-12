@@ -35,7 +35,29 @@ export const playlistSchema = new Schema<PlaylistSchema, PlaylistModel>({
   tracks: [trackSchema],
   compressed: Boolean,
   permissions: accessControlListSchema,
+  cover: new Schema<NonNullable<PlaylistSchema["cover"]>>(
+    {
+      kind: { type: String, enum: ["tracks", "mix", "radio", "newReleases", "gradient", "discover"], required: true },
+      key: String,
+    },
+    { _id: false }
+  ),
+  radio: new Schema<NonNullable<PlaylistSchema["radio"]>>(
+    {
+      seedId: reqString,
+      userId: { type: String, default: null },
+      builtAt: Date,
+      usedAt: Date,
+    },
+    { _id: false }
+  ),
 });
+
+// a user's radio for a song is found by the two
+playlistSchema.index(
+  { "radio.userId": 1, "radio.seedId": 1 },
+  { partialFilterExpression: { radio: { $exists: true } } }
+);
 
 export const PlaylistModel = model<PlaylistSchema, PlaylistModel>(
   "Playlist",

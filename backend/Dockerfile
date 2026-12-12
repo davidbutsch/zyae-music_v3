@@ -49,6 +49,8 @@ COPY --from=backend-build /app/backend/node_modules ./node_modules
 COPY --from=backend-build /app/backend/dist ./dist
 # loaded at runtime from ./src/loaders/ytmusicapi/ (relative to the working directory)
 COPY backend/src/loaders/ytmusicapi/script.py ./src/loaders/ytmusicapi/script.py
+# the typeface of the generated mix covers
+COPY backend/assets ./assets
 
 # served by express; public/ is also read directly for default playlist cover colours
 COPY --from=client-build /app/client/dist /app/client/dist
