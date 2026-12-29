@@ -139,13 +139,13 @@ export const buildTasteProfile = async (
     addSeed(tracks.get(id)!, score);
   }
 
-  // little listening yet: the favourite artists' top songs stand in
+  // little listening yet: the favourite artists' top tracks stand in
   const maxScore = Math.max(1, ...seeds.map((seed) => seed.weight));
   for (const [id, score] of topArtists) {
     if (seeds.length >= MIN_SEEDS) break;
     const info = artistInfo.get(id) || (await getArtistInfo(id));
-    for (const song of info?.songs.slice(0, SEEDS_PER_ARTIST) || [])
-      addSeed(song, Math.min(maxScore, score) * 0.5);
+    for (const track of info?.tracks.slice(0, SEEDS_PER_ARTIST) || [])
+      addSeed(track, Math.min(maxScore, score) * 0.5);
   }
 
   const seedMax = Math.max(...seeds.map((seed) => seed.weight), 1e-9);

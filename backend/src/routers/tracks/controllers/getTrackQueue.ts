@@ -26,7 +26,12 @@ export const getTrackQueue = async (
           recentPlayCounts(userId),
         ])
       : [null, undefined];
-    const queue = await personalizedRadio(trackId, profile, { recentPlays });
+    // the player waits on this: only play counts known already, the rest are looked
+    // up afterwards
+    const queue = await personalizedRadio(trackId, profile, {
+      recentPlays,
+      playLookups: 0,
+    });
 
     const tracks: Track[] = await Promise.all(
       queue.map(async (track): Promise<Track> => {

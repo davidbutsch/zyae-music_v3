@@ -4,6 +4,7 @@ import { AxiosError } from "axios";
 import { Playlist } from "@/features/playlists";
 import { useAppNavigate } from "@/hooks";
 import { useMutation } from "@tanstack/react-query";
+import { useRequireAuth } from "@/features/auth/hooks";
 import { useNotification } from "@/providers";
 
 type newPlaylist = {
@@ -18,8 +19,9 @@ export const createPlaylist = (playlist: newPlaylist): Promise<Playlist> =>
 export const useCreatePlaylist = () => {
   const navigate = useAppNavigate();
   const { setNotification } = useNotification();
+  const { requireAuth } = useRequireAuth();
 
-  return useMutation({
+  const mutation = useMutation({
     onError: (_err: AxiosError, _mutationFnParameters) => {
       setNotification({
         message: `Unable to create playlist: ${_err.message}`,
@@ -32,4 +34,7 @@ export const useCreatePlaylist = () => {
     },
     mutationFn: (playlist: newPlaylist) => createPlaylist(playlist),
   });
+
+  // signed out, it asks to log in instead
+  return { ...mutation, mutate: requireAuth(mutation.mutate) };
 };

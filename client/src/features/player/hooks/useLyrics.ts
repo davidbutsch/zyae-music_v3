@@ -13,7 +13,7 @@ export const getLyrics = (trackId: string): Promise<Lyrics> =>
   axios
     .get(`/tracks/${trackId}/lyrics`)
     .then((res) => res.data.data.lyrics)
-    // a downloaded song's lyrics were kept with it
+    // a downloaded track's lyrics were kept with it
     .catch(async (err) => {
       await offlineReady;
       const kept = offlineLyrics(trackId);

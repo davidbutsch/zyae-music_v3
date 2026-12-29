@@ -117,14 +117,16 @@ export const gradientColors = async (albums: Image[]): Promise<RGB[]> => {
   ];
 };
 
-/** How much of a frame sits on a sharp edge (the fold). */
-const foldScore = (pixels: Uint8ClampedArray) => {
+/** How much of a frame sits on a sharp edge (the fold); only where `within` (an
+ * image's alpha) is solid, when given. */
+const foldScore = (pixels: Uint8ClampedArray, within?: Uint8ClampedArray) => {
   const lum = (i: number) =>
     pixels[i] * 0.3 + pixels[i + 1] * 0.59 + pixels[i + 2] * 0.11;
   let edges = 0;
   for (let y = 0; y < SIZE - 1; y += 2)
     for (let x = 0; x < SIZE - 1; x += 2) {
       const o = (y * SIZE + x) * 4;
+      if (within && within[o + 3] < 128) continue;
       if (Math.abs(lum(o) - lum(o + SIZE * 4)) > 9) edges++;
     }
   return edges;
@@ -165,19 +167,25 @@ const finish = (pixels: Uint8ClampedArray, seed: number) => {
 
 /**
  * A cover-sized canvas with the gradient in `colors` (base and three waves), toned
- * down and grained. `key` fixes its shape and grain: of a few frames, the one with
- * the clearest fold.
+ * down and grained. `key` fixes its shape and grain: of a few frames (`tries`), the
+ * one with the clearest fold (within `within`, when given).
  */
-export const paintGradient = (colors: RGB[], key: string) => {
+export const paintGradient = (
+  colors: RGB[],
+  key: string,
+  /** a fold wanted here, in particular: an image's alpha (of the gradient's size) */
+  within?: Uint8ClampedArray,
+  tries = FRAMES_TRIED
+) => {
   const seed = hash(key);
 
   let best: { pixels: Uint8ClampedArray; score: number } | null = null;
-  for (let i = 0; i < FRAMES_TRIED; i++) {
+  for (let i = 0; i < tries; i++) {
     const pixels = renderMeshFrame(colors, {
       size: SIZE,
       t: 1253106 + ((seed % 100000) + i * 104729) * 37,
     });
-    const score = foldScore(pixels);
+    const score = foldScore(pixels, within);
     if (!best || score > best.score) best = { pixels, score };
   }
   finish(best!.pixels, seed);

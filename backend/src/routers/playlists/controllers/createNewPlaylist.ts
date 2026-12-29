@@ -33,7 +33,7 @@ export const createNewPlaylist = async (
         id: zyaeUser._id.toString(),
       },
       tracks: [],
-      // drawn from its songs as they are added
+      // drawn from its tracks as they are added
       cover: { kind: "tracks", key: "default" },
       permissions: {
         default: playlist.public ? ["view"] : [],

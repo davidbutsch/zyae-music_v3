@@ -1,4 +1,5 @@
 import express, { Express, Request, Response } from "express";
+import { readFileSync } from "fs";
 import path from "path";
 
 import config from "@/config";
@@ -7,6 +8,10 @@ import { ForbiddenError } from "@/types";
 import cookieParser from "cookie-parser";
 import cors from "cors";
 import { Logger } from "./logger";
+import {
+  isPreviewAgent,
+  withSharePreview,
+} from "@/shared/services/sharePreview";
 
 export const expressLoader = ({ app }: { app: Express }) => {
   app.disable("x-powered-by");
@@ -38,11 +43,28 @@ export const expressLoader = ({ app }: { app: Express }) => {
 
   app.use("/api", apiRouter);
 
+  const clientDist = path.join(__dirname, "../../../", "/client/dist/");
+  const indexFile = path.join(clientDist, "index.html");
+
   // serve static assets
-  app.use(express.static(path.join(__dirname, "../../../", "/client/dist/")));
+  app.use(express.static(clientDist));
 
   // serve app
-  app.get("*", (_req: Request, res: Response) => {
-    res.sendFile(path.join(__dirname, "../../../", "/client/dist/index.html"));
+  app.get("*", async (req: Request, res: Response) => {
+    // link previews (iMessage, ...) read the page's tags without running it: give
+    // them the shared album, artist, playlist or track's cover and title
+    if (isPreviewAgent(req.get("user-agent"))) {
+      try {
+        const html = await withSharePreview(
+          readFileSync(indexFile, "utf8"),
+          req.path,
+          `${req.protocol}://${req.get("host")}`
+        );
+        return res.type("html").send(html);
+      } catch (err) {
+        Logger.error(err);
+      }
+    }
+    res.sendFile(indexFile);
   });
 };

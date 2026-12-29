@@ -1,9 +1,16 @@
 import { Box, Typography, useMediaQuery } from "@mui/material";
 import { GenreCard, useGenres } from "@/features/genres";
 
-import { RowHeader } from "@/components";
+import { ProgressiveImage, RowHeader } from "@/components";
 import { theme } from "@/styles";
 import { useAppNavigate } from "@/hooks";
+
+/**
+ * The genre pictures are the app's own files: a path without its leading slash would be
+ * looked up under the page's path (/explore/images/...) and miss.
+ */
+const imageUrl = (url = "") =>
+  /^(https?:|data:|\/)/.test(url) ? url : `/${url}`;
 
 type GenresProps = {
   title?: string;
@@ -59,23 +66,6 @@ export const GenreCards = ({ title, moreUrl, genres }: GenresProps) => {
 
               zIndex: 1,
 
-              "&:before": {
-                content: "''",
-                position: "absolute",
-                top: 0,
-                left: 0,
-                right: 0,
-                bottom: 0,
-
-                backgroundImage: `url(${genre.thumbnails[0].url})`,
-                backgroundSize: "cover",
-                backgroundRepeat: "no-repeat",
-
-                opacity: 0.6,
-
-                zIndex: -1,
-              },
-
               cursor: "pointer",
 
               ...(xs
@@ -94,6 +84,24 @@ export const GenreCards = ({ title, moreUrl, genres }: GenresProps) => {
               transition: ".3s",
             }}
           >
+            {/* an <img>, not a CSS background: it starts loading as soon as the
+                tile is drawn, and shows a skeleton then fades in rather than popping */}
+            <Box
+              sx={{ position: "absolute", inset: 0, opacity: 0.6, zIndex: -1 }}
+            >
+              <ProgressiveImage
+                src={imageUrl(genre.thumbnails[0]?.url)}
+                alt=""
+                decoding="async"
+                draggable={false}
+                sx={{
+                  display: "block",
+                  width: "100%",
+                  height: "100%",
+                  objectFit: "cover",
+                }}
+              />
+            </Box>
             <Typography fontSize={{ xs: 16, sm: 18 }} fontWeight={500}>
               {genre.title}
             </Typography>

@@ -16,7 +16,7 @@ import { isOffline, subscribeNetwork } from "./network";
 const useDownloadsVersion = () =>
   useSyncExternalStore(subscribeDownloads, downloadsVersion);
 
-/** the server cannot be reached: only downloaded songs play */
+/** the server cannot be reached: only downloaded tracks play */
 export const useOffline = () => useSyncExternalStore(subscribeNetwork, isOffline);
 
 export const useTrackDownload = (trackId?: string) => {
@@ -43,7 +43,7 @@ export const useDownloads = () => {
   };
 };
 
-/** a song can be played now: online, or downloaded */
+/** a track can be played now: online, or downloaded */
 export const usePlayable = (trackId: string) => {
   const offline = useOffline();
   const { status } = useTrackDownload(trackId);

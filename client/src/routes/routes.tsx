@@ -3,13 +3,14 @@ import { Outlet, RouteObject } from "react-router-dom";
 import { AppLayout } from "@/components";
 import { albumRoutes } from "@/features/albums";
 import { artistRoutes } from "@/features/artists";
-import { exploreRoutes } from "@/features/explore";
+import { chartsRoutes, exploreRoutes } from "@/features/explore";
 import { genreRoutes } from "@/features/genres";
 import { historyRoutes } from "@/features/history";
 import { homeRoutes } from "@/features/home";
 import { playlistRoutes } from "@/features/playlists";
 import { savedRoutes } from "@/features/saved";
 import { searchRoutes } from "@/features/search";
+import { trackRoutes } from "@/features/tracks";
 import { PrivacyPage } from "./PrivacyPage";
 
 export const routes: RouteObject[] = [
@@ -28,6 +29,10 @@ export const routes: RouteObject[] = [
       {
         path: "/",
         children: homeRoutes,
+      },
+      {
+        path: "/charts",
+        children: chartsRoutes,
       },
       {
         path: "/explore",
@@ -70,6 +75,10 @@ export const routes: RouteObject[] = [
       {
         path: "playlist",
         children: playlistRoutes,
+      },
+      {
+        path: "track",
+        children: trackRoutes,
       },
       // {
       //   path: "*",

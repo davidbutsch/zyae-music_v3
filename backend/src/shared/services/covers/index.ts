@@ -7,3 +7,5 @@ export * from "./radio";
 export * from "./renderNewReleasesCover";
 export * from "./renderGradientCover";
 export * from "./renderDiscoverCover";
+export * from "./renderMixBanner";
+export * from "./renderMoodCover";

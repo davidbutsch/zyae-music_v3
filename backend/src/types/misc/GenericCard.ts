@@ -10,7 +10,7 @@ export type GenericCard = {
   isExplicit?: boolean;
   /** saved items only: when the user last played it */
   lastPlayedAt?: Date;
-  /** saved playlists only: how many songs it has */
+  /** saved playlists only: how many tracks it has */
   trackCount?: number;
   /** search tracks only: who it is by and where it is from (for its options menu) */
   artists?: { name: string; id: string | null }[];

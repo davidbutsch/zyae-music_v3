@@ -4,7 +4,7 @@ import { AppError } from "@/types";
 import Joi from "joi";
 import { getAudioFile, getLyrics } from "../services";
 import { newInternalError } from "@/utils";
-import { validate } from "@/shared";
+import { queueTrackAnalysis, validate } from "@/shared";
 
 export const getTrackAudio = async (
   req: Request,
@@ -28,7 +28,14 @@ export const getTrackAudio = async (
 
     const path = await getAudioFile(trackId);
 
-    res.sendFile(path);
+    // the audio analysis waits for the file to have been sent, so it never slows playback
+    // (a track already analyzed is skipped at once)
+    res.sendFile(path, (err: any) => {
+      queueTrackAnalysis(trackId, path);
+      // as express does without a callback: a listener who skips ahead is no error
+      if (err && err.code !== "ECONNABORTED" && err.syscall !== "write")
+        next(newInternalError(err));
+    });
   } catch (err) {
     if (err instanceof AppError) return next(err);
     else return next(newInternalError(err));

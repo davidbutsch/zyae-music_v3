@@ -3,6 +3,7 @@ import { axios, queryClient } from "@/libs/";
 import { GenericCard } from "@/types";
 import { Playlist } from "@/features/playlists";
 import { useMutation } from "@tanstack/react-query";
+import { useRequireAuth } from "@/features/auth/hooks";
 import { useNotification } from "@/providers";
 
 export const savePlaylist = (playlistId?: string): Promise<GenericCard[]> =>
@@ -12,13 +13,14 @@ export const savePlaylist = (playlistId?: string): Promise<GenericCard[]> =>
 
 /** What saving shows straight away: a playlist, or enough of one (a home radio). */
 type SavablePlaylist = Pick<Playlist, "id" | "title" | "thumbnails"> & {
-  author: { name: string };
+  author?: { name: string };
 };
 
 export const useSavePlaylist = () => {
   const { setNotification } = useNotification();
+  const { requireAuth } = useRequireAuth();
 
-  return useMutation({
+  const mutation = useMutation({
     onMutate: async (playlist?: SavablePlaylist | string) => {
       await queryClient.cancelQueries(["saved"]);
 
@@ -34,7 +36,9 @@ export const useSavePlaylist = () => {
               thumbnails: playlist.thumbnails,
               type: "playlist",
               title: playlist.title,
-              sub: `Playlist • ${playlist.author.name}`,
+              sub: playlist.author?.name
+                ? `Playlist • ${playlist.author.name}`
+                : "Playlist",
             },
           ]
         );
@@ -57,4 +61,7 @@ export const useSavePlaylist = () => {
     mutationFn: (playlist) =>
       savePlaylist(typeof playlist === "string" ? playlist : playlist?.id),
   });
+
+  // signed out, it asks to log in instead
+  return { ...mutation, mutate: requireAuth(mutation.mutate) };
 };

@@ -128,3 +128,32 @@ export const duskPalette = (colors: AlbumColor[]): ScenePalette => {
     stars: hsl(main, 0.3, 0.9),
   };
 };
+
+/**
+ * Night: darker than dusk, to sit with the app's dark theme. A near-black sky in
+ * the album's second hue, a low, dim glow along the horizon in its main hue (no
+ * brighter than the app's secondary text), a black ground, and stars.
+ */
+export const nightPalette = (colors: AlbumColor[]): ScenePalette => {
+  const { main, second, vivid } = albumHues(colors);
+  const s = 0.35 + 0.45 * vivid;
+  return {
+    skyTop: hsl(second, 0.35 * s, 0.06),
+    skyBottom: hsl(second, 0.35 * s, 0.13),
+    haze: hsl(second, 0.25 * s, 0.11),
+    streaks: [
+      hsl(second, 0.3 * s, 0.17),
+      hsl(second, 0.3 * s, 0.21),
+      hsl(main, 0.45 * s, 0.4),
+      hsl(main, 0.6 * s, 0.33),
+      hsl(main, 0.65 * s, 0.27),
+      hsl(main, 0.6 * s, 0.2),
+      hsl(main, 0.5 * s, 0.14),
+    ],
+    ground: hsl(second, 0.25 * s, 0.07),
+    groundDark: hsl(second, 0.25 * s, 0.045),
+    groundLight: hsl(main, 0.4 * s, 0.15),
+    tower: hsl(second, 0.2, 0.75),
+    stars: hsl(main, 0.2, 0.85),
+  };
+};

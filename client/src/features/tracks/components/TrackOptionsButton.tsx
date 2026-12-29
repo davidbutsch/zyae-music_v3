@@ -1,6 +1,6 @@
 import { MenuHeader, OptionItem, OptionsList } from "@/features/menus";
 import { PlaylistPicker } from "@/features/playlists/components/PlaylistPicker";
-import { useAppDispatch, useAppNavigate } from "@/hooks";
+import { useAppDispatch, useAppNavigate, useShare } from "@/hooks";
 import { useRef } from "react";
 
 import { FontIcon } from "@/components";
@@ -8,6 +8,7 @@ import { downloadTrack } from "@/utils";
 import { ArtistText } from "@/features/artists";
 import { useMenu } from "@/features/menus/hooks/useMenu";
 import { useNotification } from "@/providers";
+import { useRequireAuth } from "@/features/auth/hooks";
 import { addToQueue } from "@/stores";
 import { useRadio } from "@/features/player";
 import { IconButton } from "@mui/material";
@@ -18,8 +19,15 @@ import {
   useTrackDownload,
 } from "@/features/offline";
 import { Track } from "..";
+import { trackLink } from "./SharedTrack";
 
-export const TrackOptionsButton = ({ track }: { track?: Track }) => {
+export const TrackOptionsButton = ({
+  track,
+  className,
+}: {
+  track?: Track;
+  className?: string;
+}) => {
   const navigate = useAppNavigate();
   const dispatch = useAppDispatch();
 
@@ -30,6 +38,8 @@ export const TrackOptionsButton = ({ track }: { track?: Track }) => {
   const buttonRef = useRef<HTMLButtonElement>(null);
 
   const { setNotification } = useNotification();
+  const share = useShare();
+  const { requireAuth } = useRequireAuth();
   const { startRadio } = useRadio();
   const download = useTrackDownload(track?.id);
   const offline = useOffline();
@@ -47,9 +57,9 @@ export const TrackOptionsButton = ({ track }: { track?: Track }) => {
     {
       icon: "zi-save",
       title: "Add to playlist",
-      onClick: () => {
+      onClick: requireAuth(() => {
         if (buttonRef.current) playlistMenu.openAt(buttonRef.current);
-      },
+      }),
       disabled: !track,
     },
     {
@@ -113,14 +123,15 @@ export const TrackOptionsButton = ({ track }: { track?: Track }) => {
           icon: "fi-rr-download",
           title: download.status == "downloaded" ? "Downloaded" : "Download",
           disabled: !track || offline || download.status == "downloaded",
-          onClick: () => {
+          // downloads are for signed-in users
+          onClick: requireAuth(() => {
             if (!track) return;
             downloadTrackOffline(track);
             setNotification({
               message: "Downloading",
               thumbnail: track.thumbnails[0].url,
             });
-          },
+          }),
         },
     // the audio file itself, to keep outside the app
     {
@@ -134,10 +145,13 @@ export const TrackOptionsButton = ({ track }: { track?: Track }) => {
     {
       icon: "zi-share",
       title: "Share",
+      disabled: !track,
       onClick: () => {
-        setNotification({
-          message: "Not implemented",
-          icon: "fi-rr-exclamation",
+        if (!track) return;
+        share({
+          title: `${track.title} · ${ArtistText({ artists: track.artists })}`,
+          url: trackLink(track.id),
+          thumbnail: track.thumbnails[0].url,
         });
       },
     },
@@ -146,7 +160,10 @@ export const TrackOptionsButton = ({ track }: { track?: Track }) => {
   return (
     <>
       <artistsMenu.Element {...artistsMenu.elementProps}>
-        <OptionsList variant="sheet" items={artistsOptions || []} />
+        <OptionsList
+          variant={artistsMenu.variant}
+          items={artistsOptions || []}
+        />
       </artistsMenu.Element>
       <trackOptionsMenu.Element
         {...trackOptionsMenu.elementProps}
@@ -158,11 +175,12 @@ export const TrackOptionsButton = ({ track }: { track?: Track }) => {
           />
         }
       >
-        <OptionsList variant="sheet" items={trackOptions} />
+        <OptionsList variant={trackOptionsMenu.variant} items={trackOptions} />
       </trackOptionsMenu.Element>
       <PlaylistPicker track={track} menu={playlistMenu} />
       <IconButton
         ref={buttonRef}
+        className={className}
         onClick={(e) => {
           e.stopPropagation();
           trackOptionsMenu.open(e);

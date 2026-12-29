@@ -7,3 +7,4 @@ export * from "./useScroll";
 export * from "./useLocalStorage";
 export * from "./useColorSort";
 export * from "./useLeaveOnError";
+export * from "./useShare";

@@ -5,20 +5,18 @@ import {
   ImageIcon,
   LinkButton,
   ProgressiveImage,
+  Spinner,
 } from "@/components";
 import { useAppNavigate, useAppSelector, useColorSort } from "@/hooks";
 import {
   Box,
-  Divider,
   Stack,
   Typography,
   alpha,
-  lighten,
   styled,
 } from "@mui/material";
 
 import { SVG_LOGO_URL } from "@/config";
-import { NavPlaylists } from "@/features/playlists";
 import { colors } from "@/styles";
 
 const navRoutes = [
@@ -29,10 +27,10 @@ const navRoutes = [
     to: "/",
   },
   {
-    title: "Explore",
-    icon: "fi-rs-apps",
-    activeIcon: "fi-ss-apps",
-    to: "/explore",
+    title: "Charts",
+    icon: "fi-rr-chart-simple",
+    activeIcon: "fi-sr-chart-simple",
+    to: "/charts",
   },
   {
     title: "Saved",
@@ -54,7 +52,9 @@ const StyledLinkButton = styled(LinkButton)(({ theme }) =>
 export const NavBar = (): JSX.Element => {
   const navigate = useAppNavigate();
 
-  const { queue, activeQueueIndex } = useAppSelector((state) => state.player);
+  const { queue, activeQueueIndex, loadingAudio } = useAppSelector(
+    (state) => state.player
+  );
   const playing = queue[activeQueueIndex];
 
   const { sortColors } = useColorSort(playing?.palette);
@@ -121,10 +121,6 @@ export const NavBar = (): JSX.Element => {
           );
         })}
       </Stack>
-      <Divider
-        sx={{ my: 2, mx: -1.5, borderColor: lighten(colors.bg, 0.075) }}
-      />
-      <NavPlaylists />
       {playing && (
         <Box
           sx={{
@@ -132,8 +128,8 @@ export const NavBar = (): JSX.Element => {
             mt: "auto",
           }}
         >
-          {playing.palette && (
-            <DelayFade in={!!playing.palette}>
+          {!!playing.palette?.length && (
+            <DelayFade in>
               <BlurBackground
                 colors={sortColors(["area"]).map((color) => color.hex) || []}
                 sx={{
@@ -144,18 +140,46 @@ export const NavBar = (): JSX.Element => {
             </DelayFade>
           )}
 
-          <ProgressiveImage
-            src={playing.thumbnails[playing.thumbnails.length - 1].url}
+          <Box
             sx={{
+              position: "relative",
               mb: "12px",
-              width: "100%",
-              // keeps its space while the artwork loads (videos are wider)
-              aspectRatio: `${playing.thumbnails[playing.thumbnails.length - 1].width} / ${playing.thumbnails[playing.thumbnails.length - 1].height}`,
-              objectFit: "cover",
-
               borderRadius: 1 / 2,
+              overflow: "hidden",
             }}
-          />
+          >
+            {/* the track is still loading: shown only if it takes a moment */}
+            {loadingAudio && (
+              <DelayFade
+                in={!!loadingAudio}
+                delay={1000}
+                sx={{
+                  position: "absolute",
+                  inset: 0,
+
+                  display: "flex",
+                  justifyContent: "center",
+                  alignItems: "center",
+
+                  backdropFilter: "brightness(25%)",
+
+                  zIndex: 2,
+                }}
+              >
+                <Spinner size={40} />
+              </DelayFade>
+            )}
+            <ProgressiveImage
+              src={playing.thumbnails[playing.thumbnails.length - 1].url}
+              sx={{
+                display: "block",
+                width: "100%",
+                // keeps its space while the artwork loads (videos are wider)
+                aspectRatio: `${playing.thumbnails[playing.thumbnails.length - 1].width} / ${playing.thumbnails[playing.thumbnails.length - 1].height}`,
+                objectFit: "cover",
+              }}
+            />
+          </Box>
         </Box>
       )}
     </Stack>

@@ -35,11 +35,13 @@ const radioSource = (radio: HomeRadio) => ({
 /** the pill buttons: smaller than the playlist page's */
 const pill = { height: 28, px: 1.25, gap: 0.75, fontSize: 12 };
 
-/** Plays the radio from a random song, shuffled. */
+/** Plays the radio from a random track, shuffled. */
 const ShufflePill = ({ radio }: { radio: HomeRadio }) => {
   const { playQueue, status } = useQueue({
     queueSource: radioSource(radio),
     options: { shuffle: true, fixedIndex: undefined },
+    // its seed may be what is playing: playing it starts the radio
+    openIfPlaying: false,
   });
   return (
     <Button
@@ -96,6 +98,8 @@ const RadioOptionsButton = ({ radio }: { radio: HomeRadio }) => {
   const { playQueue } = useQueue({
     queueSource: radioSource(radio),
     options: { shuffle: false, fixedIndex: true },
+    // its seed may be what is playing: playing it starts the radio
+    openIfPlaying: false,
   });
   const thumbnail = radio.thumbnails[radio.thumbnails.length - 1].url;
 
@@ -144,12 +148,12 @@ const RadioOptionsButton = ({ radio }: { radio: HomeRadio }) => {
       title: "Go to radio",
       onClick: () => navigate(`/playlist/${radio.id}`),
     },
-    // tell the recommendations to leave the radio's song, or its artist, out
+    // tell the recommendations to leave the radio's track, or its artist, out
     ...(seed
       ? [
           {
             icon: "fi-rr-ban",
-            title: "Not interested in this song",
+            title: "Not interested in this track",
             onClick: () => remove({ type: "track", id: seed.id, name: seed.title }),
           },
         ]
@@ -176,7 +180,7 @@ const RadioOptionsButton = ({ radio }: { radio: HomeRadio }) => {
       >
         <OptionsList variant="sheet" items={options} />
       </menu.Element>
-      {/* in line with the songs' option buttons below (same size, same right edge) */}
+      {/* in line with the tracks' option buttons below (same size, same right edge) */}
       <IconButton
         sx={{ flexShrink: 0 }}
         onClick={(e) => {
@@ -192,7 +196,7 @@ const RadioOptionsButton = ({ radio }: { radio: HomeRadio }) => {
 
 /**
  * A radio on the home page: its cover, with its name, main artists and Shuffle and
- * Save buttons beside it and a ⋮ menu, and its first songs under them, on a card
+ * Save buttons beside it and a ⋮ menu, and its first tracks under them, on a card
  * faintly tinted with the cover's colour.
  */
 export const RadioCard = ({ radio }: { radio: HomeRadio }) => {
@@ -204,6 +208,9 @@ export const RadioCard = ({ radio }: { radio: HomeRadio }) => {
     <Box
       sx={{
         borderRadius: 0.8,
+        // the tracks' "Queue" tag waits past each row's right edge (shown by swiping
+        // the row): hidden by the card's edge, as it is by the screen's elsewhere
+        overflow: "hidden",
         maxWidth: { sm: 640 },
         p: { xs: 1.5, sm: 2 },
         pb: { xs: 0.5, sm: 1 },

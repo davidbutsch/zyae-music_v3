@@ -23,7 +23,7 @@ export type Genre = {
   playlists: PlaylistCard[];
   moods?: string[];
   /**
-   * the artists YouTube Music lists on the genre's page (songs, videos, albums and
+   * the artists YouTube Music lists on the genre's page (tracks, videos, albums and
    * featured playlists), with how often they turn up there: what genre mixes go by
    */
   artists?: { id: string; count: number }[];

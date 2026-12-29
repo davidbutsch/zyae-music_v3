@@ -1,2 +1,4 @@
 # Google OAuth client secret downloads: never commit
 client_secret_*.json
+
+__pycache__/

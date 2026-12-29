@@ -70,10 +70,11 @@ export const Row = ({ item, elementProps, itemOptions }: RowOptions) => {
       <ProgressiveImage
         src={item.thumbnails[item.thumbnails.length - 1].url}
         sx={{
+          // a square box: a video's wide picture is shrunk to fit inside it
           height: { xs: 56, sm: 64 },
-          aspectRatio:
-            parseInt(item.thumbnails[item.thumbnails.length - 1].width) /
-            parseInt(item.thumbnails[item.thumbnails.length - 1].height),
+          width: { xs: 56, sm: 64 },
+          minWidth: { xs: 56, sm: 64 },
+          objectFit: "contain",
 
           borderRadius: item.type == "artist" ? "100%" : 1 / 4,
         }}

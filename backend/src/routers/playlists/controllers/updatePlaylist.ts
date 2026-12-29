@@ -65,8 +65,9 @@ export const updatePlaylist = async (
     if (!playlist) throw new NotFoundError("Playlist not found");
 
     if (updatePlaylist.title) playlist.title = updatePlaylist.title;
-    if (updatePlaylist.description)
-      playlist.description = updatePlaylist.description;
+    // an empty one clears it
+    if (updatePlaylist.description !== undefined)
+      playlist.description = updatePlaylist.description.trim() || undefined;
 
     if (updatePlaylist.public)
       playlist.permissions.default = [

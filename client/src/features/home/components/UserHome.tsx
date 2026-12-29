@@ -1,10 +1,10 @@
-import { CardSlider, DelayFade, LoadingBubblesPage } from "@/components";
+import { CardSlider, DelayFade, FontIcon, LoadingBubblesPage } from "@/components";
 
 import { AlbumCards } from "@/features/albums";
 import { Card } from "@/components/misc/List/CardView";
 import { GenericCard } from "@/types";
 import { Card as PlaylistCard, PlaylistCards } from "@/features/playlists";
-import { Typography } from "@mui/material";
+import { Stack, Typography } from "@mui/material";
 import { useAppNavigate } from "@/hooks";
 import { HomeSection, useHomeFeed } from "../api/getHomeFeed";
 import { RadioCard } from "./RadioCard";
@@ -25,13 +25,13 @@ const JumpBackIn = ({ items }: { items: GenericCard[] }) => {
           elementProps={{
             onClick: () => navigate(`/${item.type}/${item.id}`),
             sx: {
-              // 80% of the other rows' card sizes (these are sized for a grid)
+              // 70% of the other rows' card sizes (these are sized for a grid)
               width: {
-                xs: "calc(0.8 * calc(100% - 16px) / 2.075)",
-                sm: "calc(0.8 * calc(100% - 32px) / 3)",
-                md: "calc(0.8 * calc(100% - 48px) / 4)",
-                lg: "calc(0.8 * calc(100% - 64px) / 5)",
-                xl: "calc(0.8 * calc(100% - 80px) / 6)",
+                xs: "calc(0.7 * calc(100% - 16px) / 2.075)",
+                sm: "calc(0.7 * calc(100% - 32px) / 3)",
+                md: "calc(0.7 * calc(100% - 48px) / 4)",
+                lg: "calc(0.7 * calc(100% - 64px) / 5)",
+                xl: "calc(0.7 * calc(100% - 80px) / 6)",
               },
               maxWidth: "none",
               ...(item.type == "artist" && {
@@ -48,7 +48,9 @@ const JumpBackIn = ({ items }: { items: GenericCard[] }) => {
 const sectionKey = (section: HomeSection) =>
   section.type == "radio"
     ? section.radio.id
-    : section.type == "discover" || section.type == "mood"
+    : section.type == "artistVideos"
+    ? `videos-${section.artist.id}`
+    : section.type == "discover"
     ? `${section.type}-${section.params}`
     : section.title;
 
@@ -62,18 +64,26 @@ const Section = ({ section }: { section: HomeSection }) => {
         moreUrl={`/genres/${section.params}`}
       />
     );
-  if (section.type == "mood")
-    // the mixes' names are on their covers
+  if (section.type == "artistVideos") {
+    // "More" goes to the artist's music videos, as from their page
+    const title = `Videos from ${section.artist.name}`;
+    const queryParams = `?compressed=true&title=${encodeURIComponent(title)}`;
     return (
-      <PlaylistCards
-        title={section.title}
-        playlists={section.playlists}
-        moreUrl={`/explore/moods/${section.params}`}
-        hideTitles
+      <VideoSlider
+        title={title}
+        videos={section.tracks}
+        moreUrl={`/playlist/${section.playlistId}/${queryParams}`}
+        queueSource={{
+          title,
+          id: section.playlistId,
+          queryParams,
+          type: "playlist",
+        }}
       />
     );
+  }
   if (section.type == "videos") {
-    // played on through the chart, like the explore page's Trending Videos
+    // played on through the chart, like the Charts page's Top Tracks
     const queryParams = `?compressed=true&title=${section.title}`;
     return (
       <VideoSlider
@@ -107,6 +117,44 @@ const Section = ({ section }: { section: HomeSection }) => {
   );
 };
 
+/** Shown until the user has mixes: what to do to get them. */
+const MixesComing = () => (
+  <Stack
+    direction="row"
+    gap={2}
+    sx={{
+      alignItems: "center",
+      p: { xs: 2, sm: 2.5 },
+      maxWidth: 640,
+      borderRadius: 3,
+      bgcolor: "rgba(255,255,255,.05)",
+      border: "1px solid rgba(255,255,255,.08)",
+    }}
+  >
+    <Stack
+      sx={{
+        flexShrink: 0,
+        width: 48,
+        height: 48,
+        borderRadius: "100%",
+        alignItems: "center",
+        justifyContent: "center",
+        bgcolor: "rgba(255,255,255,.08)",
+        color: "text.primary",
+      }}
+    >
+      <FontIcon icon="fi fi-rr-headphones" size={22} />
+    </Stack>
+    <Stack gap={0.25} minWidth={0}>
+      <Typography fontWeight={500}>Your mixes are on the way</Typography>
+      <Typography color="text.secondary" fontSize={14}>
+        Keep listening and saving music you like. The more you play, the more
+        personalized your home page gets.
+      </Typography>
+    </Stack>
+  </Stack>
+);
+
 /** The home page of a signed-in user: their mixes and recommendations. */
 export const UserHome = () => {
   const { data: feed } = useHomeFeed();
@@ -121,34 +169,26 @@ export const UserHome = () => {
       </DelayFade>
     );
 
-  const empty =
-    !feed.mixes.length && !feed.jumpBackIn.length && !feed.sections.length;
-
   return (
     <DelayFade
       in={Boolean(feed)}
       sx={{ display: "flex", flexDirection: "column", gap: 5 }}
     >
-      {feed.mixes.length > 0 && (
+      {feed.mixes.length > 0 ? (
         // the covers carry the mixes' names; their artists go underneath
         <PlaylistCards title="Your mixes" playlists={feed.mixes} hideTitles />
-      )}
-      {feed.building && !feed.mixes.length && (
-        <Typography color="text.secondary">
-          Making your mixes from what you play and save…
-        </Typography>
+      ) : (
+        <MixesComing />
       )}
       {feed.jumpBackIn.length > 0 && <JumpBackIn items={feed.jumpBackIn} />}
+      {/* four of their albums on the covers: the names go underneath */}
+      {feed.dailyMoods?.length > 0 && (
+        <PlaylistCards title="Daily Moods" playlists={feed.dailyMoods} hideTitles />
+      )}
       {/* the rest in the order the server laid out for the day */}
       {feed.sections.map((section) => (
         <Section key={sectionKey(section)} section={section} />
       ))}
-      {empty && !feed.building && (
-        <Typography color="text.secondary">
-          Play and save some music: your mixes and recommendations will show up
-          here.
-        </Typography>
-      )}
     </DelayFade>
   );
 };

@@ -2,7 +2,7 @@ import { MenuElementProps } from "../types";
 import { Popover } from "@mui/material";
 
 export const PopoverMenu = (props: MenuElementProps) => {
-  const { isOpen, onOpen, onClose, anchorEl, ...other } = props;
+  const { isOpen, onOpen, onClose, anchorEl, header, children, ...other } = props;
 
   return (
     <Popover
@@ -23,7 +23,8 @@ export const PopoverMenu = (props: MenuElementProps) => {
       }}
       {...other}
     >
-      {props.children}
+      {header}
+      {children}
     </Popover>
   );
 };

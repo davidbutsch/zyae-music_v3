@@ -6,7 +6,7 @@ import { Logger, ytMusic } from "@/loaders";
 // Lyrics come from LRCLIB (https://lrclib.net), a public dataset of synced (LRC) and
 // plain lyrics. A result only counts when its length is within 2 seconds of the
 // track's, which rejects live takes, radio edits and music video cuts whose lyrics
-// would be wrong or out of time. That is why tracks must be song ids, not videos.
+// would be wrong or out of time. That is why tracks must be audio ids, not video ids.
 
 export type LyricLine = { t: number; text: string };
 
@@ -31,7 +31,7 @@ type LrclibResult = LyricsSource & {
   syncedLyrics: string | null;
 };
 
-type SongDetails = {
+type TrackDetails = {
   title: string;
   artists: string[];
   album: string | null;
@@ -108,7 +108,7 @@ export const parseLrc = (lrc: string): LyricLine[] => {
   return lines.sort((a, b) => a.t - b.t);
 };
 
-// "Song (feat. X)" / "Song - 2011 Remaster" / "Song (Remastered 2009)" -> "Song"
+// "Title (feat. X)" / "Title - 2011 Remaster" / "Title (Remastered 2009)" -> "Title"
 export const simplifyTitle = (title: string) =>
   title
     .replace(/\s*[([](feat|ft|with)\.?\s[^)\]]*[)\]]/gi, "")
@@ -145,22 +145,22 @@ const lrclib = async <T>(path: string, params: Record<string, string>) => {
  */
 export const pickLyrics = (
   results: LrclibResult[],
-  song: Pick<SongDetails, "album" | "duration">
+  details: Pick<TrackDetails, "album" | "duration">
 ):
   | { state: "synced"; lines: LyricLine[]; source: LrclibResult }
   | { state: "plain"; text: string; source: LrclibResult }
   | { state: "none"; instrumental: boolean } => {
   const fits = results.filter(
-    (r) => Math.abs(r.duration - song.duration) <= DURATION_TOLERANCE
+    (r) => Math.abs(r.duration - details.duration) <= DURATION_TOLERANCE
   );
 
-  const album = normalize(song.album);
+  const album = normalize(details.album);
   const rank = (a: LrclibResult, b: LrclibResult) => {
     const sameAlbumA = album && normalize(a.albumName) === album ? 0 : 1;
     const sameAlbumB = album && normalize(b.albumName) === album ? 0 : 1;
     if (sameAlbumA !== sameAlbumB) return sameAlbumA - sameAlbumB;
     return (
-      Math.abs(a.duration - song.duration) - Math.abs(b.duration - song.duration)
+      Math.abs(a.duration - details.duration) - Math.abs(b.duration - details.duration)
     );
   };
 
@@ -170,7 +170,7 @@ export const pickLyrics = (
     .map((result) => ({ result, lines: parseLrc(result.syncedLyrics!) }))
     .filter(
       ({ lines }) =>
-        lines.length && lines[lines.length - 1].t <= song.duration * 1000
+        lines.length && lines[lines.length - 1].t <= details.duration * 1000
     );
 
   // Entries are user-submitted and sometimes badly timed (e.g. lyrics starting 20s
@@ -203,35 +203,35 @@ const lookup = async (trackId: string): Promise<Lyrics> => {
   const fetchedAt = Date.now();
 
   try {
-    const song: SongDetails = await ytMusic.getSongDetails(trackId);
+    const details: TrackDetails = await ytMusic.getTrackDetails(trackId);
     // matching needs the length, without it any result could be wrong
-    if (!song.duration) return { state: "none", trackId, fetchedAt };
+    if (!details.duration) return { state: "none", trackId, fetchedAt };
 
-    const artist = song.artists.join(", ");
-    const firstArtist = song.artists[0];
-    const simpleTitle = simplifyTitle(song.title);
+    const artist = details.artists.join(", ");
+    const firstArtist = details.artists[0];
+    const simpleTitle = simplifyTitle(details.title);
 
     // each step only runs when the earlier ones found nothing synced
     const steps: (() => Promise<LrclibResult[]>)[] = [
       async () =>
         (await lrclib<LrclibResult[]>("/search", {
-          track_name: song.title,
+          track_name: details.title,
           artist_name: artist,
         })) || [],
       async () =>
-        artist === firstArtist && simpleTitle === song.title
+        artist === firstArtist && simpleTitle === details.title
           ? []
           : (await lrclib<LrclibResult[]>("/search", {
               track_name: simpleTitle,
               artist_name: firstArtist,
             })) || [],
       async () => {
-        if (!song.album) return [];
+        if (!details.album) return [];
         const exact = await lrclib<LrclibResult>("/get", {
-          track_name: song.title,
+          track_name: details.title,
           artist_name: firstArtist,
-          album_name: song.album,
-          duration: String(song.duration),
+          album_name: details.album,
+          duration: String(details.duration),
         });
         return exact ? [exact] : [];
       },
@@ -242,7 +242,7 @@ const lookup = async (trackId: string): Promise<Lyrics> => {
 
     for (const step of steps) {
       seen.push(...(await step()));
-      best = pickLyrics(seen, song);
+      best = pickLyrics(seen, details);
       if (best.state === "synced") break;
     }
 
@@ -271,7 +271,7 @@ const lookup = async (trackId: string): Promise<Lyrics> => {
 };
 
 /**
- * Lyrics for a track (a song id), from cache when possible. Concurrent calls for
+ * Lyrics for a track (an audio id), from cache when possible. Concurrent calls for
  * the same track share one lookup, so it can be started early (when the audio is
  * requested) and the lyrics request simply waits for it.
  */

@@ -23,7 +23,7 @@ def getSearchSuggested(payload):
     return result
 
 
-def getSong(payload):
+def getTrack(payload):
     result = ytmusic.get_song(videoId=payload["id"])
     return result
 
@@ -31,7 +31,7 @@ def getSong(payload):
 # What a lyrics lookup needs to match a recording: the exact length (get_song has it
 # in whole seconds, the watch playlist only as a rounded "4:38"), plus the full artist
 # list and the album, which only the watch playlist has.
-def getSongDetails(payload):
+def getTrackDetails(payload):
     details = ytmusic.get_song(videoId=payload["id"]).get("videoDetails", {})
     watch = ytmusic.get_watch_playlist(videoId=payload["id"], limit=1)
     track = (watch.get("tracks") or [{}])[0]
@@ -91,17 +91,17 @@ def getArtistAlbums(payload):
 
 def getAlbum(payload):
     result = ytmusic.get_album(browseId=payload["id"])
-    _use_song_ids(result)
+    _use_audio_ids(result)
     return result
 
 
 # Album tracks now come with the ids of music videos (MUSIC_VIDEO_TYPE_OMV) where they
 # exist, and for most albums that is every track. Those are a different recording: a
 # different length, with intros and scene audio, so lyrics would not line up. The
-# album's audio playlist lists the same tracks, in the same order, as songs
+# album's audio playlist lists the same tracks, in the same order, as audio
 # (MUSIC_VIDEO_TYPE_ATV), so their ids are swapped in. The video id is kept as
 # "musicVideoId".
-def _use_song_ids(album):
+def _use_audio_ids(album):
     playlist_id = album.get("audioPlaylistId")
     tracks = album.get("tracks") or []
     if not playlist_id or all(
@@ -110,7 +110,7 @@ def _use_song_ids(album):
         return
 
     try:
-        songs = ytmusic.get_playlist(playlistId=playlist_id, limit=None)["tracks"]
+        audio_tracks = ytmusic.get_playlist(playlistId=playlist_id, limit=None)["tracks"]
     except Exception:
         return  # keep the video ids rather than fail the album
 
@@ -121,24 +121,24 @@ def _use_song_ids(album):
         match = next(
             (
                 i
-                for i in range(cursor, len(songs))
-                if songs[i].get("title") == track.get("title")
+                for i in range(cursor, len(audio_tracks))
+                if audio_tracks[i].get("title") == track.get("title")
             ),
             None,
         )
         if match is None:
-            continue  # no song version: keep the id it came with
+            continue  # no audio version: keep the id it came with
         cursor = match + 1
 
-        song = songs[match]
+        audio = audio_tracks[match]
         if (
             track.get("videoType") != "MUSIC_VIDEO_TYPE_ATV"
-            and song.get("videoType") == "MUSIC_VIDEO_TYPE_ATV"
-            and song.get("videoId")
+            and audio.get("videoType") == "MUSIC_VIDEO_TYPE_ATV"
+            and audio.get("videoId")
         ):
             track["musicVideoId"] = track.get("videoId")
-            track["videoId"] = song["videoId"]
-            track["videoType"] = song["videoType"]
+            track["videoId"] = audio["videoId"]
+            track["videoType"] = audio["videoType"]
 
 
 def getPlaylist(payload):
@@ -146,6 +146,11 @@ def getPlaylist(payload):
     # newer ytmusicapi leaves "id" empty when fetching the full playlist
     if not result.get("id"):
         result["id"] = payload["id"].removeprefix("VL")
+    # Some playlists (ones that list collaborators) come without "author": their
+    # owner is in the collaborators line instead ("Name", or "Name and others").
+    collaborators = result.get("collaborators") or {}
+    if not result.get("author") and collaborators.get("text"):
+        result["author"] = {"name": collaborators["text"], "id": None}
     return result
 
 
@@ -154,7 +159,7 @@ def getWatchlist(payload):
     return result
 
 
-def getSongRelated(payload):
+def getTrackRelated(payload):
     result = ytmusic.get_song_related(browseId=payload["id"])
     return result
 
@@ -195,7 +200,7 @@ def getMoodCategories(payload):
 
 
 # Rebuilds the locally patched get_mood_playlists the app was written against
-# (the patch lived in site-packages and was lost): titled rows like Songs/Albums/Community playlists
+# (the patch lived in site-packages and was lost): titled rows like Tracks/Albums/Community playlists
 def getMoodContent(payload):
     response = ytmusic._send_request(
         "browse",

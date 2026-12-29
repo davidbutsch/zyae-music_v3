@@ -1,5 +1,5 @@
 // The service worker: keeps the app itself on the device, so it opens without a
-// connection. Songs downloaded for offline use are not here: the page keeps them in
+// connection. Tracks downloaded for offline use are not here: the page keeps them in
 // IndexedDB and plays them from there (see features/offline).
 //
 // - Pages (index.html): from the network when it answers in time, so a new build is
@@ -7,7 +7,7 @@
 // - The build's files (/assets/, named by their content): from the device once kept.
 // - Other files of the app, and the fonts and icons from their CDNs: from the device,
 //   refreshed in the background.
-// - Artwork of downloaded songs: put here by the page when it downloads them, and
+// - Artwork of downloaded tracks: put here by the page when it downloads them, and
 //   served from here (online too: it saves loading it again).
 // - The API is left alone.
 

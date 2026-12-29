@@ -28,7 +28,7 @@ The code lives in
                        ▼                            ▼                          ▼
           GET /api/tracks/:id/queue         refreshMixes              GET /api/home/feed
           (Similar, and any single       (mix playlists, one slot     (mixes, jump back in,
-           song's queue)                  per mix, kept per user)      more like, new releases)
+           track's queue)                  per mix, kept per user)      more like, new releases)
 ```
 
 ## 1. Recording what is played
@@ -85,7 +85,7 @@ featured artists at half.
 
 - **`seeds`**: the tracks the profile is built around. These are the best-scored tracks,
   at most 15, with at most 2 per artist so one artist can't fill them. With little
-  listening (fewer than 8 seeds), the favourite artists' top songs fill in.
+  listening (fewer than 8 seeds), the favourite artists' top tracks fill in.
 - **`neighbourhood`**: about 400 tracks near the user's taste. These are the radios
   (YouTube Music "watch playlist") of every seed, combined: a track at position `r` in a
   seed's radio adds `seedWeight / (1 + r/8)`. A track in several seeds' radios scores
@@ -132,23 +132,23 @@ taste = 0.6 · neighbourhood weight + 0.4 · artist affinity
   new)
 - no artist twice in a row, where it can be avoided
 
-### Similar tracks and song radios
+### Similar tracks and track radios
 
 [personalizedRadio.ts](backend/src/shared/services/recommendations/personalizedRadio.ts),
 served by `GET /api/tracks/:trackId/queue`. This is the queue for the Similar button and
-for any single song played. Signed out, it is YouTube Music's plain radio. Signed in, the
+for any single track played. Signed out, it is YouTube Music's plain radio. Signed in, the
 candidates are:
 
 | Candidate source | Closeness |
 |---|---|
 | The track's radio, by position | 1 → 0.17 |
-| Its "You might also like" songs | 0.7 → 0.37 |
+| Its "You might also like" tracks | 0.7 → 0.37 |
 | Radios of up to 2 of the user's seeds that share an artist with the track's radio (similar music, starting from what the user already likes) | 0.5 → 0 |
 | Neighbourhood tracks by artists in the track's radio | 0.35 × weight |
 
 It returns 50 tracks: the track itself first, at most 4 per artist, at most 40% familiar.
 
-YouTube Music's radio for a song is what most of that song's listeners like, so on its
+YouTube Music's radio for a track is what most of that track's listeners like, so on its
 own it leans mainstream. The bridge radios and the neighbourhood bring in what this user
 likes in the same style.
 
@@ -234,12 +234,12 @@ first build, every release counts as noticed that day.
 [refreshNewReleases.ts](backend/src/shared/services/recommendations/refreshNewReleases.ts)
 turns the same releases (up to 20) into a playlist, "New Releases", shown first in
 the "New releases for you" row:
-- Songs: each release's most played songs (3 from an album, 2 from a single), taken
-  in turn from each release, newest release first, up to 50. A song out both as a
+- Tracks: each release's most played tracks (3 from an album, 2 from a single), taken
+  in turn from each release, newest release first, up to 50. A track out both as a
   single and on an album counts once (same title and main artist). No artist plays
   twice in a row where that can be avoided.
 - It keeps its playlist (`profile.releasesMix`) and is remade only when the list of
-  releases changes (their ids, in order). Without any songs it is hidden.
+  releases changes (their ids, in order). Without any tracks it is hidden.
 - Cover ([renderNewReleasesCover.ts](backend/src/shared/services/covers/renderNewReleasesCover.ts)):
   nothing padded but "RELEASES", 3% off the bottom to clear the card's rounded corners.
   "NEW" above "RELEASES" (Roboto Black, bundled), "RELEASES" across the whole width. The logo, padded like on the mix covers, top left. The releases' artists
@@ -292,7 +292,7 @@ ytmusicapi calls the engine uses:
 |---|---|
 | `get_watch_playlist(radio=True)` | Radios |
 | `get_song_related` | "You might also like" |
-| `get_artist` | Top songs, related artists, releases |
+| `get_artist` | Top tracks, related artists, releases |
 | `get_album` | Artists of saved albums |
 | `get_explore` | New releases |
 
@@ -317,13 +317,13 @@ another mostly reads from memory.
 | `FEED_TTL`, `PROFILE_TTL` | buildHomeFeed.ts | 3 h, 24 h |
 | Similar: per-artist cap, familiar share | personalizedRadio.ts | 4, 40% |
 
-Raising `TASTE_WEIGHT` makes Similar follow the user's taste more and the song less.
+Raising `TASTE_WEIGHT` makes Similar follow the user's taste more and the track less.
 
 ## 7. Limitations
 
 - **Thin profiles.** With little listening, the profile leans on saved artists and
   albums. A style the user has few tracks of (for example one indie artist among mostly
-  rap) has little neighbourhood, so Similar on such a song stays close to YouTube Music's
+  rap) has little neighbourhood, so Similar on such a track stays close to YouTube Music's
   own radio.
 - **Release dates.** YouTube Music gives only years, so "new" means "first noticed here
   recently".

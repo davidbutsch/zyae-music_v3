@@ -4,6 +4,7 @@ import {
   deletePlaylist,
   getPlaylist,
   getPlaylistQueue,
+  moveInPlaylist,
   removeFromPlaylist,
   updatePlaylist,
 } from "./controllers";
@@ -26,5 +27,7 @@ route.delete("/:playlistId/", attachSession(), deletePlaylist);
 // TODO attach session and check permissions
 route.post("/:playlistId/tracks", addToPlaylist);
 route.delete("/:playlistId/tracks/:trackId", removeFromPlaylist);
+// a track moved to another place (signed in, with edit:tracks)
+route.patch("/:playlistId/tracks/order", attachSession(), moveInPlaylist);
 
 export { route as playlistsRouter };

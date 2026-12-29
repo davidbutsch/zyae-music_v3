@@ -5,6 +5,7 @@ import {
   indexProfile,
   isFamiliar,
   pick,
+  radioCloseness,
   score,
   taste,
 } from "./scoring";
@@ -12,6 +13,7 @@ import { DiscoverSet, FeaturedPlaylist, GenericCard, TasteProfile, Track } from 
 import { GenreModel, PlaylistModel, TasteProfileModel } from "@/models";
 import { Logger, ytMusic } from "@/loaders";
 import {
+  DISCOVER_BANNER_VERSION,
   DISCOVER_COVER_VERSION,
   discoverCoverArtist,
   removeCovers,
@@ -25,7 +27,7 @@ import { savedPlaylistIds } from "./refreshMixes";
 
 // Discover: for each genre the user likes, a few of the playlists YouTube Music
 // features on the genre's page, tuned to the user (near what they play, but mostly
-// songs they have not heard).
+// tracks they have not heard).
 //
 // Which playlists is decided from the artists YouTube Music names under each (no
 // lookups); only the chosen ones are opened. Remade weekly.
@@ -71,8 +73,8 @@ const choosePlaylists = (featured: FeaturedPlaylist[], profile: TasteProfile) =>
 };
 
 /**
- * A featured playlist tuned to the user: its songs, and the radios of the two of them
- * nearest the user's taste, scored by their taste, with songs by artists they hardly
+ * A featured playlist tuned to the user: its tracks, and the radios of the two of them
+ * nearest the user's taste, scored by their taste, with tracks by artists they hardly
  * know brought forward and only a few they already like.
  */
 const tunePlaylist = async (
@@ -105,7 +107,7 @@ const tunePlaylist = async (
   for (const seed of nearest)
     (await getRadio(seed.id)).tracks
       .slice(1)
-      .forEach((track, rank) => candidates.offer(track, 0.5 * (1 - rank / 60)));
+      .forEach((track, rank) => candidates.offer(track, 0.5 * radioCloseness(rank)));
 
   const novelty = (track: Track) => {
     if (isFamiliar(index, track)) return 0;
@@ -139,15 +141,17 @@ const takenArtists = async (playlistIds: string[], except: string) => {
 
 /**
  * Gives the Discover playlists made before their covers were the cover they have now,
- * or drawn before the covers' last change of look, the cover they have now.
+ * or drawn before the covers' (or their banners') last change of look, the cover they
+ * have now.
  */
-const upgradeCovers = async (sets: DiscoverSet[]) => {
+export const upgradeDiscoverCovers = async (sets: DiscoverSet[]) => {
   const ids = sets.flatMap((set) => set.playlists.map((slot) => slot.playlistId));
   const stale = await PlaylistModel.find({
     _id: { $in: ids },
     $or: [
       { "cover.kind": { $ne: "discover" } },
       { "cover.key": { $not: new RegExp(`^${DISCOVER_COVER_VERSION}\\|`) } },
+      { banner: { $not: new RegExp(`~banner-${DISCOVER_BANNER_VERSION}-`) } },
     ],
   });
   for (const playlist of stale) {
@@ -170,7 +174,7 @@ export const refreshDiscovery = async (profile: TasteProfile) => {
     const set = sets.find((set) => set.genre == genre.title);
     return !set || Date.now() - new Date(set.builtAt).getTime() > DISCOVER_TTL;
   });
-  await upgradeCovers(sets);
+  await upgradeDiscoverCovers(sets);
   if (!due.length) return sets;
 
   const [genres, saved] = await Promise.all([

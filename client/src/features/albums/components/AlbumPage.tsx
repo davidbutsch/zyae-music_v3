@@ -1,22 +1,28 @@
 import { Album, AlbumCards, useAlbum } from "@/features/albums";
 import { ArtistLink, ArtistText } from "@/features/artists";
-import { Button, Stack, Typography, useMediaQuery } from "@mui/material";
+import { Button, Typography, useMediaQuery } from "@mui/material";
 import {
+  CollectionHead,
   Content,
   DelayFade,
   FontIcon,
   LoadingBubblesPage,
   MobileHeader,
   Playing,
-  ProgressiveImage,
   Spinner,
 } from "@/components";
-import { useAppSelector, useColorSort, useLeaveOnError, useScroll } from "@/hooks";
+import { useAppSelector, useLeaveOnError } from "@/hooks";
 import { useSaveAlbum, useSavedStatus, useUnsaveItem } from "@/features/saved";
 
-import { BlurBackground } from "@/components/misc/BlurBackground";
 import { DescriptionBox } from "@/components";
-import { TrackSearchDrawer, TracksList } from "@/features/tracks";
+import {
+  NoTracksMatch,
+  PullSearchBar,
+  TrackSearchDrawer,
+  TracksList,
+  searchedTracks,
+  usePullSearch,
+} from "@/features/tracks";
 import { useMenu } from "@/features/menus/hooks/useMenu";
 import { theme } from "@/styles";
 import { useParams } from "react-router-dom";
@@ -28,116 +34,34 @@ import {
   useCollectionDownloadOption,
 } from "@/features/offline";
 import { useEffect } from "react";
+import { PillRow } from "@/components";
+import { ShareButton } from "@/features/playlists";
 
-const AlbumHead = ({ album }: { album: Album }) => {
-  const xs = useMediaQuery(theme.breakpoints.only("xs"));
-
-  const { y } = useScroll();
-
-  const { sortColors } = useColorSort(album.palette);
-
-  return (
-    <Stack
-      direction={xs ? "column" : "row"}
-      alignItems={"center"}
-      gap={{ sm: 5 }}
-      mb={{ xs: 4, sm: 0 }}
-      sx={{
-        pt: "calc(env(safe-area-inset-top))",
-      }}
-    >
-      <BlurBackground
-        colors={sortColors(["area"]).map((color) => color.hex)}
-        sx={{
-          position: { xs: "fixed", sm: "absolute" },
-          top: 0,
-          left: 0,
-          width: "100%",
-
-          mask: "linear-gradient(#fff, transparent)",
-
-          ...(!xs && { opacity: 0.25 }),
-        }}
-        style={{ height: `calc(60vh - ${y}px)` }}
+const AlbumHead = ({
+  album,
+  onSearch,
+}: {
+  album: Album;
+  onSearch?: (e: React.MouseEvent<HTMLElement>) => void;
+}) => (
+  <CollectionHead
+    cover={album.thumbnails[album.thumbnails.length - 1].url}
+    title={album.title}
+    palette={album.palette}
+    sub={
+      <ArtistLink
+        sx={{ whiteSpace: "wrap" }}
+        beforeText={`${album.type} by `}
+        artists={album.artists}
       />
-      <ProgressiveImage
-        src={album.thumbnails[3].url}
-        sx={{
-          position: "relative",
-          width: {
-            xs: "30vh",
-            sm: 192,
-            md: 224,
-            lg: 256,
-          },
-          height: {
-            xs: "30vh",
-            sm: 192,
-            md: 224,
-            lg: 256,
-          },
-
-          borderRadius: 1 / 2,
-          aspectRatio: "1 / 1",
-        }}
-        style={{
-          ...(xs && {
-            transform: `scale(${Math.min(1.4, Math.max(0, (y - 750) / -750))})`,
-            transformOrigin: "bottom",
-          }),
-        }}
-      />
-      <Stack
-        position="relative"
-        mt={{ xs: 2, sm: 0 }}
-        maxWidth={{ xs: "100%", sm: "50%" }}
-        width="100%"
-        gap={{ xs: 1, sm: 2 }}
-        textAlign={xs ? "center" : undefined}
-      >
-        <Typography
-          variant="h4"
-          fontSize={{ xs: 24, sm: 32, md: 40, xl: 48 }}
-          fontWeight={500}
-          sx={{
-            whiteSpace: "nowrap",
-            textOverflow: "ellipsis",
-            overflow: "hidden",
-
-            "@supports(-webkit-line-clamp: 2)": {
-              whiteSpace: "initial",
-              display: "-webkit-box",
-              WebkitLineClamp: "2",
-              WebkitBoxOrient: "vertical",
-            },
-          }}
-        >
-          {album.title}
-        </Typography>
-        <Typography
-          sx={{
-            color: "text.secondary",
-          }}
-        >
-          <ArtistLink
-            sx={{
-              whiteSpace: "wrap",
-            }}
-            beforeText={`${album.type} by `}
-            artists={album.artists}
-          />
-        </Typography>
-        {!xs && (
-          <Typography color="text.secondary" mt={{ sm: -2 }}>
-            {album.trackCount} {album.trackCount > 1 ? "tracks" : "track"} •{" "}
-            {album.duration} • {album.year}
-          </Typography>
-        )}
-        <AlbumOptions album={album} />
-      </Stack>
-    </Stack>
-  );
-};
+    }
+    details={`${album.trackCount} ${
+      album.trackCount > 1 ? "tracks" : "track"
+    } • ${album.duration} • ${album.year}`}
+  >
+    <AlbumOptions album={album} onSearch={onSearch} />
+  </CollectionHead>
+);
 
 const SaveButton = ({ album }: { album: Album }) => {
   const xs = useMediaQuery(theme.breakpoints.only("xs"));
@@ -148,7 +72,6 @@ const SaveButton = ({ album }: { album: Album }) => {
 
   return (
     <Button
-      fullWidth={xs}
       sx={{ px: 2, gap: 1.5 }}
       variant="translucent"
       onClick={() => {
@@ -163,7 +86,13 @@ const SaveButton = ({ album }: { album: Album }) => {
   );
 };
 
-const AlbumOptions = ({ album }: { album: Album }) => {
+const AlbumOptions = ({
+  album,
+  onSearch,
+}: {
+  album: Album;
+  onSearch?: (e: React.MouseEvent<HTMLElement>) => void;
+}) => {
   const xs = useMediaQuery(theme.breakpoints.only("xs"));
 
   const { playQueue, status } = useQueue({
@@ -179,22 +108,15 @@ const AlbumOptions = ({ album }: { album: Album }) => {
   });
 
   const { queueSource, isPlaying, options } = useAppSelector(
-    (state) => state.player
+    (state) => state.player,
   );
 
   const shuffleActive =
     isPlaying && queueSource.id == album.id && options.shuffle;
 
   return (
-    <Stack
-      direction="row"
-      alignItems="center"
-      justifyContent={{ xs: "center", sm: "inherit" }}
-      gap={2}
-      mt={{ xs: 1, sm: 0 }}
-    >
+    <PillRow align="start" sx={{ mt: { xs: 1, sm: 0 } }}>
       <Button
-        fullWidth={xs}
         sx={{ px: 2, gap: 1.5 }}
         variant="translucent"
         onClick={() => playQueue()}
@@ -209,26 +131,53 @@ const AlbumOptions = ({ album }: { album: Album }) => {
         Shuffle
       </Button>
       <SaveButton album={album} />
+      {/* phones pull the page down for it (see PullSearchBar) */}
+      {!xs && onSearch && (
+        <Button
+          sx={{ px: 2, gap: 1.5 }}
+          variant="translucent"
+          onClick={onSearch}
+        >
+          <FontIcon icon="fi-rr-search" />
+          Search
+        </Button>
+      )}
+      <ShareButton title={album.title} thumbnail={album.thumbnails[0]?.url} />
       <CollectionDownloadButton item={album} type="album" />
-    </Stack>
+    </PillRow>
   );
 };
 
-const AlbumContent = ({ album }: { album?: Album }) => {
+const AlbumContent = ({
+  album,
+  query,
+  onSearch,
+}: {
+  album?: Album;
+  /** searched for in the bar at the top: only the tracks that match are shown */
+  query?: string;
+  onSearch?: (e: React.MouseEvent<HTMLElement>) => void;
+}) => {
   const xs = useMediaQuery(theme.breakpoints.only("xs"));
 
   if (!album) return <LoadingBubblesPage />;
+
+  const results = searchedTracks(album.tracks, query);
 
   return (
     <DelayFade
       in={Boolean(album)}
       sx={{
+        // few results do not shrink the page, which would move it under the finger
+        minHeight: results ? "150vh" : undefined,
+
         display: "flex",
         flexDirection: "column",
         gap: 5,
       }}
     >
-      <AlbumHead album={album} />
+      <AlbumHead album={album} onSearch={onSearch} />
+      {results?.length === 0 && <NoTracksMatch query={query || ""} />}
       <TracksList
         queueSource={{
           id: album.id,
@@ -236,7 +185,7 @@ const AlbumContent = ({ album }: { album?: Album }) => {
           type: "album",
         }}
         variant="album"
-        tracks={album.tracks}
+        tracks={results || album.tracks}
         sx={{
           mt: { xs: -5, sm: "inherit" },
         }}
@@ -291,6 +240,7 @@ export const AlbumPage = () => {
   const saveAlbumMutation = useSaveAlbum();
   const unsaveMutation = useUnsaveItem();
   const searchMenu = useMenu({ variant: xs ? "sheet" : "popup" });
+  const pullSearch = usePullSearch(albumId);
 
   return (
     <Content
@@ -312,7 +262,10 @@ export const AlbumPage = () => {
       {xs && (
         <MobileHeader
           head={album?.title || ""}
-          fadeTrigger={{ y: 1, fadeHeadY: 280 }}
+          fadeTrigger={{
+            y: window.innerHeight * 0.3,
+            fadeHeadY: window.innerHeight * 0.3,
+          }}
           options={{
             headerOptions: {
               type: "album",
@@ -350,7 +303,17 @@ export const AlbumPage = () => {
           }}
         />
       )}
-      <AlbumContent album={album} />
+      {xs && album && (
+        <PullSearchBar
+          search={pullSearch}
+          headerFadeY={window.innerHeight * 0.3}
+        />
+      )}
+      <AlbumContent
+        album={album}
+        query={xs ? pullSearch.query : undefined}
+        onSearch={searchMenu.open}
+      />
     </Content>
   );
 };

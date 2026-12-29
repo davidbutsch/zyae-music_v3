@@ -172,7 +172,43 @@ img {
 
 /* A closing sheet keeps catching taps: tapping the backdrop starts the close
    before the browser sends its click, which would otherwise land on whatever
-   is underneath (playing a song from a list, say). */
+   is underneath (playing a track from a list, say). */
 [data-rsbs-state="closed"] {
   pointer-events: none;
+}
+
+/* toasts move with the bottom bar (see BottomBar): above it, or down to the home
+   indicator while the player is open. More specific than sonner's own rule, which
+   keeps its transform transition */
+ol[data-sonner-toaster][data-y-position="bottom"] {
+  transition: transform 0.4s ease, bottom 0.35s cubic-bezier(0.25, 0.8, 0.3, 1);
+}
+
+/* Toasts fade on the card itself, not on sonner's <li>. Safari draws no backdrop blur
+   while a parent is partly transparent, so the glass card lost its blur for as long
+   as sonner faded the <li> in (or out). The <li> stays opaque (it still slides and
+   stacks); the card takes over each of sonner's fades. (A custom toast is not the
+   <li>'s child: sonner wraps it in its content and title <div>s.) */
+ol[data-sonner-toaster] li[data-sonner-toast] {
+  opacity: 1 !important;
+}
+ol[data-sonner-toaster] li[data-sonner-toast] .app-toast {
+  opacity: 0;
+  transition: opacity 0.3s ease;
+}
+ol[data-sonner-toaster] li[data-sonner-toast][data-mounted="true"] .app-toast {
+  opacity: 1;
+}
+/* beyond the visible three, leaving, or swiped away. Sonner takes a closing toast off
+   the page 200ms after it starts closing, so the fade ends well before that (a fade
+   still running then was cut off). The blur fades with it: Safari can leave the
+   blurred backdrop showing while the card itself fades. */
+ol[data-sonner-toaster] li[data-sonner-toast][data-visible="false"] .app-toast,
+ol[data-sonner-toaster] li[data-sonner-toast][data-removed="true"] .app-toast,
+ol[data-sonner-toaster] li[data-sonner-toast][data-swipe-out="true"] .app-toast {
+  opacity: 0;
+  -webkit-backdrop-filter: blur(0px);
+  backdrop-filter: blur(0px);
+  transition: opacity 0.14s ease-out, backdrop-filter 0.14s ease-out,
+    -webkit-backdrop-filter 0.14s ease-out;
 }

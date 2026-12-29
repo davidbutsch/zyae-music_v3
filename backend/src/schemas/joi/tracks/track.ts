@@ -19,4 +19,8 @@ export const JoiTrack = Joi.object<Track>({
   palette: JoiPalette,
   isAvailable: Joi.boolean(),
   isExplicit: Joi.boolean(),
-});
+})
+  // Tracks from video results carry more than a track (`saved`, `views`, ...): they
+  // are still tracks. What is not part of one is dropped when it is stored (the
+  // track schema keeps only its own fields), so it need not be refused here.
+  .unknown(true);

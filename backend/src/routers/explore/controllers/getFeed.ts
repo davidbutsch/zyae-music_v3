@@ -1,6 +1,6 @@
 import { AppError, AppResponse, ExploreFeed } from "@/types";
 import { NextFunction, Request, Response } from "express";
-import { fetchCharts, fetchUserGenres } from "../services";
+import { fetchCharts } from "../services";
 
 import { newInternalError } from "@/utils";
 
@@ -11,11 +11,9 @@ export const getFeed = async (
 ) => {
   try {
     const charts = await fetchCharts();
-    const genres = await fetchUserGenres();
-    // const newReleases = await fetchNewReleases();
 
     const response: AppResponse<ExploreFeed> = {
-      data: { feed: { charts, genres } },
+      data: { feed: { charts } },
     };
 
     res.json(response);

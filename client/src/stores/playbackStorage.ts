@@ -1,14 +1,14 @@
 import type { Player } from "./playerReducer";
 
 // The queue and where it was, kept on this device so the app opens on the
-// same song after a reload or a restart. The position in the song is kept
+// same track after a reload or a restart. The position in the track is kept
 // apart, since it changes every few seconds and the queue can be long.
 const QUEUE_KEY = "playback";
 const TIME_KEY = "playbackTime";
 
 type SavedQueue = Pick<
   Player,
-  "queue" | "oldQueue" | "activeQueueIndex" | "queueSource" | "options"
+  "queue" | "oldQueue" | "activeQueueIndex" | "queuedEnd" | "queueSource" | "options"
 >;
 
 const readQueue = (): SavedQueue | null => {
@@ -22,7 +22,7 @@ const readQueue = (): SavedQueue | null => {
       !saved.queue[saved.activeQueueIndex]
     )
       return null;
-    return saved;
+    return { queuedEnd: 0, ...saved };
   } catch {
     return null;
   }
@@ -36,6 +36,7 @@ export const saveQueue = (player: Player) => {
     queue: player.queue,
     oldQueue: player.oldQueue,
     activeQueueIndex: player.activeQueueIndex,
+    queuedEnd: player.queuedEnd,
     queueSource: player.queueSource,
     options: player.options,
   };
@@ -44,7 +45,7 @@ export const saveQueue = (player: Player) => {
       localStorage.setItem(QUEUE_KEY, JSON.stringify(saved));
     else localStorage.removeItem(QUEUE_KEY);
   } catch {
-    // storage full or blocked: the next start just opens without a song
+    // storage full or blocked: the next start just opens without a track
   }
 };
 
@@ -56,7 +57,7 @@ export const saveTime = (trackId: string, time: number) => {
   }
 };
 
-/** where the song was left, if that song is still the one playing */
+/** where the track was left, if that track is still the one playing */
 export const savedTime = (trackId: string): number => {
   try {
     const saved = JSON.parse(localStorage.getItem(TIME_KEY) || "null");

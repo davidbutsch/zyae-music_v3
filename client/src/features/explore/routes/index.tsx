@@ -1,19 +1,26 @@
-import { ExplorePage } from "..";
-import { RouteObject } from "react-router-dom";
-import { TrendingAlbumsPage } from "../components/TrendingAlbumsPage";
-import { MoodMixesPage } from "@/features/moods/components/MoodMixesPage";
+import { ChartsPage } from "..";
+import { Navigate, RouteObject } from "react-router-dom";
+import { TopAlbumsPage } from "../components/TopAlbumsPage";
 
+export const chartsRoutes: RouteObject[] = [
+  {
+    path: "/charts/",
+    element: <ChartsPage />,
+  },
+  {
+    path: "/charts/albums",
+    element: <TopAlbumsPage />,
+  },
+];
+
+// the Charts page was the Explore page: its old links lead there
 export const exploreRoutes: RouteObject[] = [
   {
     path: "/explore/",
-    element: <ExplorePage />,
+    element: <Navigate replace to="/charts" />,
   },
   {
     path: "/explore/albums",
-    element: <TrendingAlbumsPage />,
-  },
-  {
-    path: "/explore/moods/:params",
-    element: <MoodMixesPage />,
+    element: <Navigate replace to="/charts/albums" />,
   },
 ];

@@ -38,6 +38,9 @@ export const MenuHeader = ({
           display: "flex",
           alignItems: "center",
           gap: 1.5,
+          // the text takes what is left, so the close button always fits
+          flex: 1,
+          minWidth: 0,
         }}
       >
         {Boolean(thumbnail) && (
@@ -45,6 +48,10 @@ export const MenuHeader = ({
             src={thumbnail!}
             height={48}
             sx={{
+              // a square box: a video's wide picture is shrunk to fit inside it
+              width: 48,
+              minWidth: 48,
+              objectFit: "contain",
               borderRadius: type == "artist" ? "100%" : "4px",
             }}
           />
@@ -52,7 +59,8 @@ export const MenuHeader = ({
         <Box
           textAlign="left"
           sx={{
-            width: xs ? "calc(100vw - 32px - 32px - 32px - 32px)" : "inherit",
+            flex: 1,
+            minWidth: 0,
 
             overflow: "hidden",
             textOverflow: "ellipsis",
@@ -90,7 +98,8 @@ export const MenuHeader = ({
         onClick={onClose}
         variant="translucent"
         sx={{
-          ml: "auto",
+          ml: 1.5,
+          flexShrink: 0,
           height: "32px",
           width: "32px",
         }}

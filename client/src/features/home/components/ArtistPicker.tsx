@@ -4,9 +4,32 @@ import { useEffect, useState } from "react";
 
 import { ArtistCard } from "@/features/artists";
 import { FontIcon, ProgressiveImage } from "@/components";
+import { useAppSelector } from "@/hooks";
 
 /** Fewer than this and the first mixes have too little to go on. */
 const MIN_PICKS = 3;
+
+/** The picker's progress, kept on this device (one per user) until it is submitted. */
+type Progress = { artists: ArtistCard[]; picked: string[] };
+const progressKey = (userId?: string) => `onboarding:${userId || "guest"}`;
+const loadProgress = (key: string): Progress | null => {
+  try {
+    const saved = JSON.parse(localStorage.getItem(key) || "null");
+    return saved && Array.isArray(saved.artists) && Array.isArray(saved.picked)
+      ? saved
+      : null;
+  } catch {
+    return null;
+  }
+};
+const saveProgress = (key: string, progress: Progress | null) => {
+  try {
+    if (progress) localStorage.setItem(key, JSON.stringify(progress));
+    else localStorage.removeItem(key);
+  } catch {
+    // storage full or blocked: the picks are only kept while the page is open
+  }
+};
 
 const appear = keyframes`
   from { opacity: 0; transform: scale(.85); }
@@ -108,14 +131,28 @@ const grid = {
 export const ArtistPicker = () => {
   const { data: starters } = useOnboardingArtists();
   const complete = useCompleteOnboarding();
+  const userId = useAppSelector((state) => state.user?._id);
+  const key = progressKey(userId);
 
-  const [artists, setArtists] = useState<ArtistCard[]>([]);
-  const [picked, setPicked] = useState<string[]>([]);
+  // picked up where it was left: the grid as it had grown, and the picks
+  const [artists, setArtists] = useState<ArtistCard[]>(
+    () => loadProgress(key)?.artists || []
+  );
+  const [picked, setPicked] = useState<string[]>(
+    () => loadProgress(key)?.picked || []
+  );
   const [added, setAdded] = useState<Set<string>>(new Set());
 
   useEffect(() => {
     if (starters && !artists.length) setArtists(starters);
   }, [starters]);
+
+  useEffect(() => {
+    if (artists.length) saveProgress(key, { artists, picked });
+  }, [key, artists, picked]);
+
+  const submit = () =>
+    complete.mutate(picked, { onSuccess: () => saveProgress(key, null) });
 
   const pick = async (artist: ArtistCard) => {
     if (picked.includes(artist.id)) {
@@ -185,7 +222,7 @@ export const ArtistPicker = () => {
         <Button
           variant="contained"
           disabled={remaining > 0 || complete.isLoading}
-          onClick={() => complete.mutate(picked)}
+          onClick={submit}
           sx={{ px: 3, flex: 1 }}
         >
           {remaining > 0

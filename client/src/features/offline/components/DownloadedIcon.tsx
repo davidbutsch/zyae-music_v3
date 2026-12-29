@@ -5,7 +5,7 @@ import { colors } from "@/styles";
 import { useTrackDownload } from "../hooks";
 
 /**
- * Next to a song's artists: downloaded (a solid arrow), downloading (a small spinner),
+ * Next to a track's artists: downloaded (a solid arrow), downloading (a small spinner),
  * or waiting its turn (a faint arrow).
  */
 export const DownloadedIcon = ({

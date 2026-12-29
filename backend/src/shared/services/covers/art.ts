@@ -19,7 +19,7 @@ export const artUrl = (track: Track, size: number) => {
 };
 
 /**
- * The tracks' art, one per album (songs of one album share it), in their order:
+ * The tracks' art, one per album (tracks of one album share it), in their order:
  * what a playlist's cover is made of.
  */
 export const distinctArt = (tracks: Track[], max: number) => {

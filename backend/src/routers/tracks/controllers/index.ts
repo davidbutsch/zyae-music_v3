@@ -5,3 +5,6 @@ export * from "./getTrackVideo";
 export * from "./getTrackQueue";
 export * from "./getTrackLyrics";
 export * from "./startTrackRadio";
+export * from "./getTrackAnalysis";
+export * from "./getTracksGenres";
+export * from "./getTrackPreview";

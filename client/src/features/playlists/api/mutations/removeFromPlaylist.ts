@@ -2,6 +2,7 @@ import { axios, queryClient } from "@/libs/";
 
 import { Playlist } from "@/features/playlists";
 import { useMutation } from "@tanstack/react-query";
+import { useRequireAuth } from "@/features/auth/hooks";
 import { useNotification } from "@/providers";
 
 export const removeFromPlaylist = (
@@ -14,8 +15,9 @@ export const removeFromPlaylist = (
 
 export const useRemoveFromPlaylist = (playlistId: string) => {
   const { setNotification } = useNotification();
+  const { requireAuth } = useRequireAuth();
 
-  return useMutation({
+  const mutation = useMutation({
     onMutate: async (trackId: string) => {
       await queryClient.cancelQueries(["playlist", playlistId]);
 
@@ -32,6 +34,7 @@ export const useRemoveFromPlaylist = (playlistId: string) => {
       setNotification({
         message: `Removed from ${oldPlaylist?.title}`,
         thumbnail: oldPlaylist?.thumbnails[0].url,
+        link: `/playlist/${playlistId}`,
       });
 
       return { oldPlaylist };
@@ -41,8 +44,8 @@ export const useRemoveFromPlaylist = (playlistId: string) => {
         queryClient.setQueryData(["playlist", playlistId], context.oldPlaylist);
       }
     },
-    // the saved list shows how many songs each playlist has
-    // the server redraws the cover from the songs: keep the new one
+    // the saved list shows how many tracks each playlist has
+    // the server redraws the cover from the tracks: keep the new one
     onSuccess: (playlist: Playlist) => {
       const old = queryClient.getQueryData<Playlist>(["playlist", playlistId]);
       if (old && playlist?.thumbnails)
@@ -55,4 +58,7 @@ export const useRemoveFromPlaylist = (playlistId: string) => {
     onSettled: () => queryClient.invalidateQueries(["saved"]),
     mutationFn: (trackId) => removeFromPlaylist(playlistId, trackId),
   });
+
+  // signed out, it asks to log in instead
+  return { ...mutation, mutate: requireAuth(mutation.mutate) };
 };

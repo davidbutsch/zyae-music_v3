@@ -98,16 +98,16 @@ class YTMusic {
     return this.sendRequest(request);
   }
 
-  async getSong(trackId: string): Promise<any> {
+  async getTrack(trackId: string): Promise<any> {
     const request = {
-      action: "getSong",
+      action: "getTrack",
       payload: { id: trackId },
     };
 
     return this.sendRequest(request);
   }
 
-  async getSongDetails(trackId: string): Promise<{
+  async getTrackDetails(trackId: string): Promise<{
     title: string;
     artists: string[];
     album: string | null;
@@ -115,7 +115,7 @@ class YTMusic {
     videoType: string | null;
   }> {
     const request = {
-      action: "getSongDetails",
+      action: "getTrackDetails",
       payload: { id: trackId },
     };
 
@@ -176,9 +176,9 @@ class YTMusic {
     return this.sendRequest(request);
   }
 
-  async getSongRelated(browseId: string): Promise<any> {
+  async getTrackRelated(browseId: string): Promise<any> {
     const request = {
-      action: "getSongRelated",
+      action: "getTrackRelated",
       payload: { id: browseId },
     };
 

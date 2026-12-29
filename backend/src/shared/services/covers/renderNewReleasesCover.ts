@@ -1,7 +1,13 @@
 import { Image, createCanvas, loadImage, registerFont } from "canvas";
+import {
+  BANNER_SIZE,
+  addBannerGrain,
+  paintBannerBackground,
+} from "./renderMixBanner";
 import { gradientColors, mixRgb, paintGradient } from "./renderMixCover";
 
 import { RGB } from "./meshFrame";
+import { hash } from "./art";
 import fs from "fs";
 import path from "path";
 
@@ -26,8 +32,11 @@ const LOGO_PAD = 28;
 const LOGO_HEIGHT = 44;
 /** the space between "NEW" and "RELEASES", and around the circles */
 const GAP = SIZE * 0.025;
-/** "RELEASES" sits this far above the bottom, clear of the card's rounded corners */
-const BOTTOM = SIZE * 0.03;
+/** "RELEASES" sits this far above the bottom, clear of the card's rounded corners
+ * (at .03 they cut off the bottom of its R) */
+const BOTTOM = SIZE * 0.055;
+/** in the mix's cover key: changed when the cover is drawn differently, to redraw it */
+export const NEW_RELEASES_COVER_VERSION = "c2";
 /** "NEW" is as wide as this share of the cover */
 const NEW_WIDTH = 0.7;
 /** at most this many in the top row: 15 artists */
@@ -46,9 +55,9 @@ export type ReleaseArtist = {
 };
 
 /** The artist's picture as a square crop, or their release's art, or nothing. */
-const loadArtist = async (artist: ReleaseArtist): Promise<Image | null> => {
+const loadArtist = async (artist: ReleaseArtist, size = 300): Promise<Image | null> => {
   const urls = [
-    artist.photo?.replace(/=w\d+-h\d+.*$/, "=w300-h300-p-l90-rj"),
+    artist.photo?.replace(/=w\d+-h\d+.*$/, `=w${size}-h${size}-p-l90-rj`),
     artist.art,
   ].filter((url): url is string => !!url);
   for (const url of urls) {
@@ -228,4 +237,112 @@ export const renderNewReleasesCover = async (
   }
 
   return canvas.toBuffer("image/png");
+};
+
+/** in the banners' file names: changed when they are drawn differently */
+export const NEW_RELEASES_BANNER_VERSION = "nr2";
+
+/**
+ * The page's banner: no words (the page writes the name), so the artists' circles
+ * gather in the clear middle instead, the favourite biggest in the middle and the
+ * others around it, nearest first in how much the user likes them; clear of the
+ * header's buttons in the top corners. The same colours as the cover.
+ */
+export const renderNewReleasesBanner = async (
+  artists: ReleaseArtist[],
+  key: string
+): Promise<Buffer> => {
+  const S = BANNER_SIZE;
+  const shown = [...artists]
+    .sort((a, b) => b.weight - a.weight)
+    .slice(0, (MAX_ROW * (MAX_ROW + 1)) / 2);
+  const images = await Promise.all(shown.map((artist) => loadArtist(artist, 600)));
+
+  const colors = await gradientColors(images[0] ? [images[0]] : []);
+  const dark = mixRgb(colors[0], [8, 9, 10], 0.85);
+  const canvas = paintBannerBackground(
+    [dark, colors[1], colors[2], mixRgb(dark, colors[1], 0.15)],
+    key
+  );
+  const ctx = canvas.getContext("2d");
+
+  const weights = shown.map((artist) => artist.weight);
+  const [lo, hi] = [Math.min(...weights), Math.max(...weights)];
+  // a narrower range of sizes than the cover's, so they pack evenly
+  const relative = (w: number) => 1 + 0.6 * (hi > lo ? (w - lo) / (hi - lo) : 1);
+
+  const middle = { x: S / 2, y: S * 0.42 };
+  // the header's buttons, which no circle may cover
+  const buttons = [
+    { x: S * 0.07, y: S * 0.14 },
+    { x: S * 0.93, y: S * 0.14 },
+  ];
+  const gap = S * 0.025;
+  type Circle = { x: number; y: number; r: number };
+  // whole circles only, inside a margin, above the title
+  const margin = S * 0.04;
+  const allowed = ({ x, y, r }: Circle) =>
+    y - r > margin &&
+    y + r < S * 0.82 &&
+    x - r > margin &&
+    x + r < S - margin &&
+    buttons.every((b) => Math.hypot(b.x - x, b.y - y) > r + S * 0.06);
+
+  // each in turn at the first free spot on a spiral out from the middle (wider than
+  // tall, like the space it has); null if one has nowhere to go
+  const layout = (unit: number) => {
+    const placed: Circle[] = [];
+    for (const artist of shown) {
+      const r = (relative(artist.weight) * unit) / 2;
+      let spot: Circle | null = null;
+      for (let t = 0; t < 6000 && !spot; t++) {
+        const angle = t * 0.2;
+        const reach = t * S * 0.0005;
+        const candidate = {
+          x: middle.x + Math.cos(angle) * reach * 1.35,
+          y: middle.y + Math.sin(angle) * reach,
+          r,
+        };
+        if (
+          allowed(candidate) &&
+          placed.every((c) => Math.hypot(c.x - candidate.x, c.y - candidate.y) >= c.r + r + gap)
+        )
+          spot = candidate;
+      }
+      if (!spot) return null;
+      placed.push(spot);
+    }
+    return placed;
+  };
+
+  // as big as they go, up to covering about a third of the banner
+  const area = shown.reduce((sum, a) => sum + Math.PI * (relative(a.weight) / 2) ** 2, 0);
+  let unit = Math.sqrt((0.34 * S * S) / area);
+  let placed = layout(unit);
+  while (!placed && unit > 20) placed = layout((unit *= 0.95));
+
+  (placed || []).forEach(({ x, y, r }, i) => {
+    const image = images[i];
+    ctx.save();
+    ctx.shadowColor = "rgba(0,0,0,.45)";
+    ctx.shadowBlur = r * 0.25;
+    ctx.shadowOffsetY = r * 0.08;
+    ctx.beginPath();
+    ctx.arc(x, y, r, 0, Math.PI * 2);
+    ctx.fillStyle = "#222";
+    ctx.fill();
+    ctx.shadowColor = "transparent";
+    ctx.clip();
+    if (image) {
+      // covering the circle, from near the top of the picture (faces sit high)
+      const scale = (r * 2) / Math.min(image.width, image.height);
+      const w = image.width * scale;
+      const h = image.height * scale;
+      ctx.drawImage(image, x - w / 2, y - r - (h - r * 2) * 0.2, w, h);
+    }
+    ctx.restore();
+  });
+
+  addBannerGrain(ctx, hash(key));
+  return canvas.toBuffer("image/jpeg", { quality: 0.88 });
 };

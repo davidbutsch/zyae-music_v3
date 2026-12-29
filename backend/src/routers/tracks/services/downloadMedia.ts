@@ -28,7 +28,12 @@ const markUsed = async (path: string) => {
   }
 };
 
-const findCached = async (dir: string, id: string, extensions: string[]) => {
+/** The cached file for a track, if there is one: never downloads. */
+export const findCached = async (
+  dir: string,
+  id: string,
+  extensions: string[]
+) => {
   for (const ext of extensions) {
     const path = `${dir}/${id}.${ext}`;
     if (await exists(path)) {

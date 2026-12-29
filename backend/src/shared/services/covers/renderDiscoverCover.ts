@@ -8,7 +8,8 @@ import { findCutout } from "./artistCutouts";
 import fs from "fs";
 import { getColors } from "../getColors";
 import path from "path";
-import { saveCover } from "./saveCover";
+import { bannerVersion, saveBanner, saveCover } from "./saveCover";
+import { BANNER_SIZE } from "./renderMixBanner";
 
 // A Discover playlist's cover: a grainy circle in its genre's colour, filling the cover,
 // with one of the playlist's artists cut out in front of it and their name repeated
@@ -137,14 +138,18 @@ const grain = (
   seed: number,
   circle?: { cx: number; cy: number; r: number }
 ) => {
-  const image = ctx.getImageData(0, 0, SIZE, SIZE);
+  // the canvas may be larger than the cover (a banner): the circle scales with it
+  const size = ctx.canvas.width;
+  const k = size / SIZE;
+  const image = ctx.getImageData(0, 0, size, size);
   const { data } = image;
-  for (let y = 0; y < SIZE; y++)
-    for (let x = 0; x < SIZE; x++) {
+  for (let y = 0; y < size; y++)
+    for (let x = 0; x < size; x++) {
       seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
-      if (circle && (x - circle.cx) ** 2 + (y - circle.cy) ** 2 > circle.r ** 2) continue;
+      if (circle && (x - circle.cx * k) ** 2 + (y - circle.cy * k) ** 2 > (circle.r * k) ** 2)
+        continue;
       const n = (seed / 4294967296 - 0.5) * amount;
-      const i = (y * SIZE + x) * 4;
+      const i = (y * size + x) * 4;
       data[i] += n; data[i + 1] += n; data[i + 2] += n;
     }
   ctx.putImageData(image, 0, 0);
@@ -203,11 +208,16 @@ export const renderDiscoverCover = async (
   title: string,
   genre: string,
   artist: { name: string; cutout: Canvas } | null,
-  seed: string
+  seed: string,
+  /** the page's banner: twice the size, without the name (the page writes it) */
+  banner = false
 ) => {
   const theme = themeOf(genre);
-  const canvas = createCanvas(SIZE, SIZE);
+  const scale = banner ? BANNER_SIZE / SIZE : 1;
+  const canvas = createCanvas(SIZE * scale, SIZE * scale);
   const ctx = canvas.getContext("2d");
+  // drawn in the cover's units
+  ctx.scale(scale, scale);
   const cx = SIZE / 2, cy = SIZE / 2, r = SIZE / 2;
   const disc = () => {
     ctx.beginPath();
@@ -244,6 +254,17 @@ export const renderDiscoverCover = async (
     ctx.clip();
     ctx.drawImage(cutout, (SIZE - w) / 2, SIZE - h, w, h);
     ctx.restore();
+  }
+
+  if (banner) {
+    // a little darker under the header's buttons
+    const shade = ctx.createLinearGradient(0, 0, 0, SIZE * 0.3);
+    shade.addColorStop(0, "rgba(0,0,0,.3)");
+    shade.addColorStop(1, "rgba(0,0,0,0)");
+    ctx.fillStyle = shade;
+    ctx.fillRect(0, 0, SIZE, SIZE * 0.3);
+    grain(ctx, 9, hash(seed) ^ 0x5bd1e995);
+    return canvas.toBuffer("image/jpeg", { quality: 0.9 });
   }
 
   // the fade under the name: from higher up for a two-line name, so both lines sit on it
@@ -290,6 +311,8 @@ export const renderDiscoverCover = async (
  * drawn before are drawn again (see upgradeCovers). Starts their keys.
  */
 export const DISCOVER_COVER_VERSION = "v2";
+/** in the banners' file names: changed when they are drawn differently */
+export const DISCOVER_BANNER_VERSION = "disc1";
 
 /** the artist a Discover cover was drawn with, from its key ("version|genre|title|artist") */
 export const discoverCoverArtist = (key?: string) =>
@@ -317,7 +340,13 @@ export const updateDiscoverCover = async (
 
   const previous = playlist.cover?.kind == "discover" ? discoverCoverArtist(playlist.cover.key) : "";
   const prefix = `${DISCOVER_COVER_VERSION}|${genre}|${playlist.title}|`;
-  if (previous && free.includes(previous) && playlist.cover?.key == prefix + previous) return;
+  if (
+    previous &&
+    free.includes(previous) &&
+    playlist.cover?.key == prefix + previous &&
+    bannerVersion(playlist.banner) == DISCOVER_BANNER_VERSION
+  )
+    return;
 
   try {
     let artist: { name: string; cutout: Canvas } | null = null;
@@ -336,6 +365,17 @@ export const updateDiscoverCover = async (
     }
 
     const key = prefix + (artist?.name || "");
+    if (
+      playlist.cover?.kind == "discover" &&
+      playlist.cover.key == key &&
+      bannerVersion(playlist.banner) == DISCOVER_BANNER_VERSION
+    )
+      return;
+    playlist.banner = await saveBanner(
+      playlist.id,
+      await renderDiscoverCover(playlist.title, genre, artist, playlist.id, true),
+      DISCOVER_BANNER_VERSION
+    );
     if (playlist.cover?.kind == "discover" && playlist.cover.key == key) return;
     const png = await renderDiscoverCover(playlist.title, genre, artist, playlist.id);
     const url = await saveCover(playlist.id, png);

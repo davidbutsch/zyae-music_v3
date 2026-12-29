@@ -2,7 +2,7 @@ import { Track } from "@/features/tracks";
 import { axios } from "@/libs/";
 import { useQuery } from "@tanstack/react-query";
 
-/** Songs to add to Saved Tracks: listened to but not saved, and similar ones. */
+/** Tracks to add to Saved Tracks: listened to but not saved, and similar ones. */
 export type SaveSuggestions = {
   listened: Track[];
   similar: Track[];
@@ -15,7 +15,7 @@ export const useSaveSuggestions = (queryOptions?: { enabled?: boolean }) =>
   useQuery({
     queryKey: ["saveSuggestions"],
     queryFn: getSaveSuggestions,
-    // songs saved from the list stay in it (ticked) until it opens again
+    // tracks saved from the list stay in it (ticked) until it opens again
     staleTime: Infinity,
     ...queryOptions,
   });

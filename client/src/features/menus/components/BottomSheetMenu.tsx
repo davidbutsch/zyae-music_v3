@@ -50,7 +50,7 @@ export const BottomSheetMenu = (props: MenuElementProps) => {
       onDismiss={onClose}
       header={header}
       // as tall as its content, but never up under the status bar: a long list (the
-      // song suggestions) stops below it and scrolls
+      // track suggestions) stops below it and scrolls
       snapPoints={({ minHeight, maxHeight }) =>
         Math.min(minHeight, maxHeight - safeAreaTop() - TOP_GAP)
       }

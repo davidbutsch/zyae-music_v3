@@ -36,6 +36,7 @@ export const trackSchema = new Schema<TrackSchema, TrackModel>(
     palette: { type: [paletteColorSchema], required: false },
     isAvailable: Boolean,
     isExplicit: Boolean,
+    views: Number,
   },
   { _id: false }
 );

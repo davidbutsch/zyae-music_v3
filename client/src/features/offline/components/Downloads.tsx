@@ -11,7 +11,7 @@ const megabytes = (bytes: number) =>
     : `${Math.max(1, Math.round(bytes / 1e6))} MB`;
 
 /**
- * What is downloaded: the albums and playlists, then every downloaded song (played
+ * What is downloaded: the albums and playlists, then every downloaded track (played
  * as one queue, offline too). On the Saved page, and the home page when offline.
  */
 export const Downloads = () => {
@@ -20,7 +20,7 @@ export const Downloads = () => {
   if (!tracks.length && !collections.length)
     return (
       <Typography color="text.secondary">
-        Nothing is downloaded yet. Download songs, albums or playlists from their
+        Nothing is downloaded yet. Download tracks, albums or playlists from their
         menus to play them without a connection.
       </Typography>
     );
@@ -36,13 +36,13 @@ export const Downloads = () => {
   return (
     <Stack gap={5}>
       <Typography color="text.secondary" mb={-3}>
-        {tracks.length} {tracks.length == 1 ? "song" : "songs"}
+        {tracks.length} {tracks.length == 1 ? "track" : "tracks"}
         {size > 0 && ` • ${megabytes(size)}`}
       </Typography>
       {cards.length > 0 && <List items={cards} view="cards" />}
       {tracks.length > 0 && (
         <TracksList
-          title="Songs"
+          title="Tracks"
           variant="playlist"
           tracks={tracks}
           queueSource={{ title: "Downloads" }}

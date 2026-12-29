@@ -26,8 +26,8 @@ import {
 import { Playlist } from "../types";
 
 /**
- * The drawer of songs to add to Saved Tracks: the ones the user listened to but
- * didn't save, then similar songs. Open it with the menu passed in (from useMenu).
+ * The drawer of tracks to add to Saved Tracks: the ones the user listened to but
+ * didn't save, then similar tracks. Open it with the menu passed in (from useMenu).
  */
 export const AddToSavedTracksDrawer = ({
   playlist,
@@ -36,7 +36,7 @@ export const AddToSavedTracksDrawer = ({
   playlist: Playlist;
   menu: ReturnType<typeof useMenu>;
 }) => {
-  // the songs load the first time it opens, and stay for the close animation
+  // the tracks load the first time it opens, and stay for the close animation
   const [opened, setOpened] = useState(false);
   if (menu.isOpen && !opened) setOpened(true);
 
@@ -51,7 +51,7 @@ export const AddToSavedTracksDrawer = ({
       header={
         <MenuHeader
           head={`Add to ${playlist.title}`}
-          sub="Songs you've played, and more like them"
+          sub="Tracks you've played, and more like them"
           thumbnail={playlist.thumbnails[playlist.thumbnails.length - 1]?.url}
         />
       }
@@ -61,7 +61,7 @@ export const AddToSavedTracksDrawer = ({
   );
 };
 
-/** Saved Tracks' button in place of "save": opens the drawer of songs to add. */
+/** Saved Tracks' button in place of "save": opens the drawer of tracks to add. */
 export const AddToSavedTracksButton = ({
   playlist,
 }: {
@@ -74,7 +74,6 @@ export const AddToSavedTracksButton = ({
     <>
       <AddToSavedTracksDrawer playlist={playlist} menu={menu} />
       <Button
-        fullWidth={xs}
         sx={{ px: 2, gap: 1.5 }}
         variant="translucent"
         onClick={menu.open}
@@ -99,14 +98,14 @@ const Suggestions = ({ playlistId }: { playlistId: string }) => {
   if (isError || !data)
     return (
       <Typography sx={{ p: 3, opacity: 0.6 }}>
-        Unable to load songs right now
+        Unable to load tracks right now
       </Typography>
     );
 
   if (!data.listened.length && !data.similar.length)
     return (
       <Typography sx={{ p: 3, opacity: 0.6 }}>
-        Play some songs and they'll show up here to save
+        Play some tracks and they'll show up here to save
       </Typography>
     );
 
@@ -118,7 +117,7 @@ const Suggestions = ({ playlistId }: { playlistId: string }) => {
         playlistId={playlistId}
       />
       <Section
-        title="Similar songs"
+        title="Similar tracks"
         tracks={data.similar}
         playlistId={playlistId}
       />
@@ -180,7 +179,7 @@ const SuggestionRow = ({
 
   return (
     <Box
-      // tapping a song plays it, to hear it before saving
+      // tapping a track plays it, to hear it before saving
       onClick={play}
       sx={{
         py: 1,

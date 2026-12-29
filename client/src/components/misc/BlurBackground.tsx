@@ -40,7 +40,16 @@ const indexStylesMap = [
   },
 ];
 
-export const BlurBackground = ({ colors, sx, style }: BlurBackgroundProps) => {
+export const BlurBackground = ({
+  colors: given,
+  sx,
+  style,
+}: BlurBackgroundProps) => {
+  // a track or album can come with an empty palette: nothing to blur then
+  // (MUI's alpha() throws on an undefined colour, which took the whole page down)
+  const colors = given.filter(Boolean);
+  if (!colors.length) return null;
+
   return (
     <Box
       sx={{

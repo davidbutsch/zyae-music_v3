@@ -22,6 +22,7 @@ import { Link as RouterLink } from "react-router-dom";
 
 import { ArtistLink } from "@/features/artists";
 import { PlayerSlider } from "@/features/player/components/PlayerSlider";
+import { useAudioElement } from "@/features/player/hooks/useAudioElement";
 import { TracksList } from "@/features/tracks";
 import { colors } from "@/styles";
 
@@ -112,24 +113,24 @@ const PlayerControls = () => {
 
 const VolumeOptions = () => {
   const [volumeAnchor, setVolumeAnchor] = useState<HTMLElement | null>(null);
-  const audio = document.querySelector<HTMLAudioElement>("#audio");
-  const [volume, setVolume] = useState(100);
+  const audio = useAudioElement();
+  const [volume, setVolume] = useState(() => (audio ? audio.volume * 100 : 100));
 
   const setAudioVolume = (val: number) => {
     if (audio) audio.volume = val / 100;
   };
 
   useEffect(() => {
-    const onVolumeChange = () => {
-      if (audio) setVolume(audio.volume * 100);
-    };
+    if (!audio) return;
+    const onVolumeChange = () => setVolume(audio.volume * 100);
+    onVolumeChange();
 
-    audio?.addEventListener("volumechange", onVolumeChange);
+    audio.addEventListener("volumechange", onVolumeChange);
 
     return () => {
-      audio?.removeEventListener("volumechange", onVolumeChange);
+      audio.removeEventListener("volumechange", onVolumeChange);
     };
-  }, []);
+  }, [audio]);
 
   return (
     <>
@@ -360,7 +361,10 @@ export const PlayerBar = (): JSX.Element => {
             <Link
               component={RouterLink}
               fontWeight={600}
+              noWrap
+              title={playing.title}
               sx={{
+                display: "block",
                 color: "#fff",
               }}
               to={`/album/${playing.album?.id}`}

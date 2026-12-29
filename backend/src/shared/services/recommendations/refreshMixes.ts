@@ -1,4 +1,11 @@
-import { Candidates, artistKey, indexProfile, pick, score } from "./scoring";
+import {
+  Candidates,
+  artistKey,
+  indexProfile,
+  pick,
+  radioCloseness,
+  score,
+} from "./scoring";
 import { MixSlot, ProfileSeed, TasteProfile, Track } from "@/types";
 import { PlaylistModel, TasteProfileModel, UserModel } from "@/models";
 import {
@@ -7,7 +14,13 @@ import {
   getRadio,
   getReleaseTracks,
 } from "./ytSources";
-import { renderMixCover, saveCover } from "../covers";
+import {
+  MIX_BANNER_VERSION,
+  renderMixBanner,
+  renderMixCover,
+  saveBanner,
+  saveCover,
+} from "../covers";
 
 import { Logger } from "@/loaders";
 import { createPlaylist } from "../playlists";
@@ -17,11 +30,11 @@ import { getColors } from "../getColors";
 const MAX_MIXES = 4;
 const MIX_LENGTH = 50;
 const SEEDS_PER_MIX = 4;
-/** an artist mix is about its anchor: up to this many of its songs (of MIX_LENGTH) ... */
-const ANCHOR_SONGS = 25;
-/** ... and the rest are spread out, this many songs at most by any other artist */
-const OTHER_ARTIST_SONGS = 3;
-/** releases of the anchor whose songs are looked at, on top of its top songs */
+/** an artist mix is about its anchor: up to this many of its tracks (of MIX_LENGTH) ... */
+const ANCHOR_TRACKS = 25;
+/** ... and the rest are spread out, this many tracks at most by any other artist */
+const OTHER_ARTIST_TRACKS = 3;
+/** releases of the anchor whose tracks are looked at, on top of its top tracks */
 const ANCHOR_RELEASES = 8;
 
 type MixPlan = {
@@ -93,7 +106,7 @@ export const savedPlaylistIds = async (userId: TasteProfile["userId"]) => {
 /**
  * A saved mix's anchor. Mixes made before anchors were kept are known by the name they
  * had when saved ("Drake Mix"), or else their first artist: its id is found among the
- * user's artists or the mix's songs.
+ * user's artists or the mix's tracks.
  */
 const slotAnchor = async (
   slot: MixSlot,
@@ -112,15 +125,15 @@ const slotAnchor = async (
 };
 
 /**
- * The plan for a saved mix: always the same anchor, from the user's songs by them, or
- * (when there are none any more) the anchor's own top songs.
+ * The plan for a saved mix: always the same anchor, from the user's tracks by them, or
+ * (when there are none any more) the anchor's own top tracks.
  */
 const planForArtist = async (profile: TasteProfile, artist: string): Promise<MixPlan> => {
   let seeds = profile.seeds
     .filter((seed) => seed.track.artists[0]?.id == artist)
     .slice(0, SEEDS_PER_MIX);
   if (!seeds.length)
-    seeds = ((await getArtistInfo(artist))?.songs || [])
+    seeds = ((await getArtistInfo(artist))?.tracks || [])
       .slice(0, 3)
       .map((track) => ({ track, weight: 0.5 }));
 
@@ -143,14 +156,14 @@ const buildMix = async (
   for (const seed of plan.seeds) {
     candidates.offer(seed.track, 0.8);
     (await getRadio(seed.track.id)).tracks.forEach((track, rank) =>
-      candidates.offer(track, (1 - rank / 60) * (0.7 + 0.3 * seed.weight))
+      candidates.offer(track, radioCloseness(rank) * (0.7 + 0.3 * seed.weight))
     );
   }
-  // the anchor's own songs: its top songs and its latest releases' most played ones
+  // the anchor's own tracks: its top tracks and its latest releases' most played ones
   const anchor = plan.artistIds[0];
   const info = await getArtistInfo(anchor);
   if (info) {
-    const own = [...info.songs];
+    const own = [...info.tracks];
     for (const release of info.releases.slice(0, ANCHOR_RELEASES))
       own.push(...(await getReleaseTracks(release.id)).slice(0, 4));
     own.forEach((track, rank) => {
@@ -166,7 +179,7 @@ const buildMix = async (
 
   // the artists other mixes are built around stay there, so the mixes stay different
   // (a favourite artist would otherwise score well in every one)
-  // the anchor's songs get a lift, so about half of the mix is the anchor's
+  // the anchor's tracks get a lift, so about half of the mix is the anchor's
   const scored = candidates.list().map((candidate) => ({
     track: candidate.track,
     score:
@@ -177,10 +190,10 @@ const buildMix = async (
 
   return pick(index, scored, {
     limit: MIX_LENGTH,
-    perArtist: OTHER_ARTIST_SONGS,
+    perArtist: OTHER_ARTIST_TRACKS,
     // what the user knows of the anchor is the point of the mix: not held back as much
     familiarShare: 0.4,
-    limits: new Map([[anchor, ANCHOR_SONGS]]),
+    limits: new Map([[anchor, ANCHOR_TRACKS]]),
   });
 };
 
@@ -211,9 +224,31 @@ const describe = (profile: TasteProfile, plan: MixPlan, tracks: Track[]) => {
   // named after its anchor (the name is on the cover); the artists go under it
   return {
     title: `${artists[0]} Mix`,
-    description: `Made for you with ${artists.slice(0, 3).join(", ")} and more. Changes as you listen.`,
+    description: MIX_DESCRIPTION,
     artists,
   };
+};
+
+/** the description of every mix (artist and genre), shown under its name */
+export const MIX_DESCRIPTION = "Mixed For You";
+
+/**
+ * Renders and saves the mix's banner (the art across the top of its page on phones)
+ * and puts it on the playlist; without one, the page shows the cover.
+ */
+export const updateMixBanner = async (
+  playlist: InstanceType<typeof PlaylistModel>,
+  tracks: Track[],
+  anchor?: string
+) => {
+  try {
+    const jpeg = await renderMixBanner(tracks, playlist.id, anchor);
+    playlist.banner = jpeg
+      ? await saveBanner(playlist.id, jpeg, MIX_BANNER_VERSION)
+      : undefined;
+  } catch (err) {
+    Logger.error(`Banner for mix ${playlist.id} failed: ${err}`);
+  }
 };
 
 /**
@@ -225,6 +260,7 @@ export const updateCover = async (
   tracks: Track[],
   anchor?: string
 ) => {
+  await updateMixBanner(playlist, tracks, anchor);
   try {
     const png = await renderMixCover(playlist.title, tracks, playlist.id, anchor);
     if (png) {
@@ -249,7 +285,7 @@ export const updateCover = async (
 /**
  * Refreshes the user's mixes from their profile. Each mix keeps its playlist (its
  * slot) from one refresh to the next, so a mix that was saved or shared stays the
- * same playlist with new songs; songs it had last time are played down.
+ * same playlist with new tracks; tracks it had last time are played down.
  *
  * A mix the user saved keeps its anchor (and so its name), and stays on top of the
  * MAX_MIXES that change with their taste: the more they save, the more mixes they have.

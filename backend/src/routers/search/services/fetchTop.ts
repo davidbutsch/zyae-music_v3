@@ -53,7 +53,7 @@ export const fetchTop = async (query: string) => {
 
     const results: { type: string; items: GenericCard[] }[] = [];
 
-    // Songs/albums inside YouTube's top result card no longer list an artist: they belong
+    // Tracks/albums inside YouTube's top result card no longer list an artist: they belong
     // to the card's subject, so they fall back to the top result's artist.
     const topResult = ytResults.find(
       (ytResult: any) => ytResult.category == "Top result"

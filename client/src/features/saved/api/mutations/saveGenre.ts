@@ -3,6 +3,7 @@ import { axios, queryClient } from "@/libs/";
 import { GenericCard } from "@/types";
 import { GenreCard } from "@/features/genres";
 import { useMutation } from "@tanstack/react-query";
+import { useRequireAuth } from "@/features/auth/hooks";
 import { useNotification } from "@/providers";
 
 export const saveGenre = (params: string): Promise<GenericCard[]> =>
@@ -10,8 +11,9 @@ export const saveGenre = (params: string): Promise<GenericCard[]> =>
 
 export const useSaveGenre = () => {
   const { setNotification } = useNotification();
+  const { requireAuth } = useRequireAuth();
 
-  return useMutation({
+  const mutation = useMutation({
     onMutate: async (genre: GenreCard) => {
       await queryClient.cancelQueries(["saved"]);
 
@@ -32,7 +34,7 @@ export const useSaveGenre = () => {
       );
 
       setNotification({
-        message: `Added to saved`,
+        message: `Following ${genre.title}`,
         thumbnail: genre.thumbnails[0].url,
       });
 
@@ -50,4 +52,7 @@ export const useSaveGenre = () => {
     },
     mutationFn: (genre) => saveGenre(genre.params),
   });
+
+  // signed out, it asks to log in instead
+  return { ...mutation, mutate: requireAuth(mutation.mutate) };
 };

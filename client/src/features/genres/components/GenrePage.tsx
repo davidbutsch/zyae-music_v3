@@ -27,10 +27,12 @@ import { theme } from "@/styles";
 import { useGenre } from "../api/getGenre";
 import { useParams } from "react-router-dom";
 
-const SaveButton = ({ genre }: { genre: Genre }) => {
+// Following a genre saves it (it shapes the user's mixes and home), but it is shown as
+// followed, not as saved: genres are not listed with the saved items.
+const FollowButton = ({ genre }: { genre: Genre }) => {
   const xs = useMediaQuery(theme.breakpoints.only("xs"));
 
-  const saved = useSavedStatus(genre.params);
+  const followed = useSavedStatus(genre.params);
   const saveGenreMutation = useSaveGenre();
   const unsaveMutation = useUnsaveItem();
 
@@ -40,18 +42,18 @@ const SaveButton = ({ genre }: { genre: Genre }) => {
       sx={{ px: 2, gap: 1.5 }}
       variant="translucent"
       onClick={() => {
-        saved
+        followed
           ? unsaveMutation.mutate(genre.params)
           : saveGenreMutation.mutate(genre);
       }}
     >
-      <FontIcon icon={`zi-${saved ? "saved-solid" : "save"}`} />
-      {saved ? "saved" : "save"}
+      <FontIcon icon={followed ? "fi-rr-check" : "fi-rr-plus"} />
+      {followed ? "Following" : "Follow"}
     </Button>
   );
 };
 
-/** Shuffle (the genre's popular songs) and save, as on album and playlist pages. */
+/** Shuffle (the genre's popular tracks) and follow, as on album and playlist pages. */
 const GenreOptions = ({ genre }: { genre: Genre }) => {
   const xs = useMediaQuery(theme.breakpoints.only("xs"));
   const user = useAppSelector((state) => state.user);
@@ -99,7 +101,7 @@ const GenreOptions = ({ genre }: { genre: Genre }) => {
         )}
         Shuffle
       </Button>
-      {user && <SaveButton genre={genre} />}
+      {user && <FollowButton genre={genre} />}
     </Stack>
   );
 };

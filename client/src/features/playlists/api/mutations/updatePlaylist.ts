@@ -3,6 +3,7 @@ import { axios, queryClient } from "@/libs/";
 import { AxiosError } from "axios";
 import { Playlist } from "@/features/playlists";
 import { useMutation } from "@tanstack/react-query";
+import { useRequireAuth } from "@/features/auth/hooks";
 import { useNotification } from "@/providers";
 
 type updatedPlaylist = {
@@ -21,8 +22,9 @@ export const updatePlaylist = (
 
 export const useUpdatePlaylist = (playlistId: string) => {
   const { setNotification } = useNotification();
+  const { requireAuth } = useRequireAuth();
 
-  return useMutation({
+  const mutation = useMutation({
     onMutate: async (updatedPlaylist) => {
       await queryClient.cancelQueries(["playlist", playlistId]);
 
@@ -54,4 +56,7 @@ export const useUpdatePlaylist = (playlistId: string) => {
     mutationFn: (updatedPlaylist: updatedPlaylist) =>
       updatePlaylist(playlistId, updatedPlaylist),
   });
+
+  // signed out, it asks to log in instead
+  return { ...mutation, mutate: requireAuth(mutation.mutate) };
 };

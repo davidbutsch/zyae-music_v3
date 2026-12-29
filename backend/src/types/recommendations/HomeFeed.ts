@@ -3,7 +3,7 @@ import { GenericCard, Palette, Thumbnail } from "../misc";
 import { PlaylistCard } from "../playlists";
 import { Track } from "../tracks";
 
-/** A radio as the home page shows it: its cover, its main artists and first songs. */
+/** A radio as the home page shows it: its cover, its main artists and first tracks. */
 export type HomeRadio = {
   id: string;
   title: string;
@@ -12,7 +12,7 @@ export type HomeRadio = {
   trackCount: number;
   artists: string[];
   tracks: Track[];
-  /** the song it starts from */
+  /** the track it starts from */
   seed?: Track;
 };
 
@@ -37,6 +37,14 @@ export type HomeSection =
       tracks: Track[];
     }
   | {
+      type: "artistVideos";
+      /** one of the user's top artists */
+      artist: { id: string; name: string };
+      /** the artist's music videos playlist (where "More" goes) */
+      playlistId: string;
+      tracks: Track[];
+    }
+  | {
       type: "discover";
       /** "Discover Hip-Hop" */
       title: string;
@@ -44,13 +52,6 @@ export type HomeSection =
       params: string;
       /** tuned playlists, then artists */
       items: GenericCard[];
-    }
-  | {
-      type: "mood";
-      /** the mood's name ("Sad") */
-      title: string;
-      params: string;
-      playlists: PlaylistCard[];
     };
 
 /** How the day's home page is laid out: what each section is, in order. */
@@ -58,10 +59,16 @@ export type HomeSectionPlan =
   | { type: "radio"; playlistId: string }
   | { type: "newReleases" }
   | { type: "trendingVideos" }
+  /** a top artist's music videos, kept with the layout (looked up when it is built) */
+  | {
+      type: "artistVideos";
+      artistId: string;
+      name: string;
+      playlistId: string;
+      tracks: Track[];
+    }
   /** a genre's Discover section, by the genre's title */
-  | { type: "discover"; genre: string }
-  /** a favourite mood's mixes, by the mood's params */
-  | { type: "mood"; params: string };
+  | { type: "discover"; genre: string };
 
 export type HomeFeed = {
   /** true while the user's first profile is still being built */
@@ -70,6 +77,8 @@ export type HomeFeed = {
    * the page asks for a few favourite artists */
   needsOnboarding: boolean;
   mixes: PlaylistCard[];
+  /** the user's Daily Moods (see dailyMoods) */
+  dailyMoods: PlaylistCard[];
   jumpBackIn: GenericCard[];
   sections: HomeSection[];
 };

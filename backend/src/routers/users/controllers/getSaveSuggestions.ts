@@ -35,8 +35,8 @@ const clean = (track: Track): Track => ({
 });
 
 /**
- * Songs to add to Saved Tracks: the ones the user listened to (and didn't skip)
- * but hasn't saved, most played first, then songs near their taste.
+ * Tracks to add to Saved Tracks: the ones the user listened to (and didn't skip)
+ * but hasn't saved, most played first, then tracks near their taste.
  */
 export const getSaveSuggestions = async (
   _req: Request,
@@ -59,7 +59,7 @@ export const getSaveSuggestions = async (
     ]);
     const savedIds = new Set(saved?.tracks.map((track) => track.id) || []);
 
-    // a few seconds and skipped isn't a song the user would save
+    // a few seconds and skipped isn't a track the user would save
     const listens = await ListenModel.aggregate<{
       track: Track;
       plays: number;

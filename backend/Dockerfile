@@ -56,6 +56,20 @@ COPY --from=backend-build /app/backend/node_modules ./node_modules
 COPY --from=backend-build /app/backend/dist ./dist
 # loaded at runtime from ./src/loaders/ytmusicapi/ (relative to the working directory)
 COPY backend/src/loaders/ytmusicapi/script.py ./src/loaders/ytmusicapi/script.py
+# the audio analysis, run like script.py
+COPY backend/src/shared/services/audioAnalysis/analyze.py ./src/shared/services/audioAnalysis/analyze.py
+# daily moods: the user's liked tracks grouped by sound (numpy only)
+COPY backend/src/shared/services/recommendations/soundClusters.py ./src/shared/services/recommendations/soundClusters.py
+# the candidate pool by sound, for radios (numpy only)
+COPY backend/src/shared/services/recommendations/soundIndex.py ./src/shared/services/recommendations/soundIndex.py
+# Its models (~21 MB), from a local copy in backend/models/ (git-ignored): downloading
+# them from essentia.upf.edu on every build failed whenever that site was down. To
+# fetch them on a fresh clone, see backend/models/README.md.
+COPY backend/models/discogs-effnet/ /opt/models/discogs-effnet/
+# finding the person in an artist's photo (daily moods' covers), run like analyze.py
+COPY backend/models/u2net/ /opt/models/u2net/
+COPY backend/src/shared/services/covers/segment.py ./src/shared/services/covers/segment.py
+RUN chmod -R a+rX /opt/models
 # the typeface of the generated mix covers
 COPY backend/assets ./assets
 

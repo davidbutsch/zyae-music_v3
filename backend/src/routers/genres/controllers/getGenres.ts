@@ -1,4 +1,4 @@
-import { AppError, AppResponse, ExploreFeed } from "@/types";
+import { AppError, AppResponse, GenreCard } from "@/types";
 import { NextFunction, Request, Response } from "express";
 
 import { fetchGenres } from "../services";
@@ -12,7 +12,7 @@ export const getGenres = async (
   try {
     const genres = await fetchGenres();
 
-    const response: AppResponse<ExploreFeed["genres"]> = { data: { genres } };
+    const response: AppResponse<GenreCard[]> = { data: { genres } };
     res.json(response);
   } catch (err) {
     if (err instanceof AppError) return next(err);

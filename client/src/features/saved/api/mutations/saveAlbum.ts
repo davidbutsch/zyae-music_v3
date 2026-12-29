@@ -3,6 +3,7 @@ import { axios, queryClient } from "@/libs/";
 import { Album } from "@/features/albums";
 import { GenericCard } from "@/types";
 import { useMutation } from "@tanstack/react-query";
+import { useRequireAuth } from "@/features/auth/hooks";
 import { useNotification } from "@/providers";
 
 export const saveAlbum = (albumId?: string): Promise<GenericCard[]> =>
@@ -10,8 +11,9 @@ export const saveAlbum = (albumId?: string): Promise<GenericCard[]> =>
 
 export const useSaveAlbum = () => {
   const { setNotification } = useNotification();
+  const { requireAuth } = useRequireAuth();
 
-  return useMutation({
+  const mutation = useMutation({
     onMutate: async (album?: Album | string) => {
       await queryClient.cancelQueries(["saved"]);
 
@@ -52,4 +54,7 @@ export const useSaveAlbum = () => {
     mutationFn: (album) =>
       saveAlbum(typeof album === "string" ? album : album?.id),
   });
+
+  // signed out, it asks to log in instead
+  return { ...mutation, mutate: requireAuth(mutation.mutate) };
 };

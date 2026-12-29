@@ -7,22 +7,24 @@ import {
   PlaylistCard,
   TasteProfile,
 } from "@/types";
-import { GenreModel, PlaylistModel, TasteProfileModel, UserModel } from "@/models";
+import {
+  GenreModel,
+  ListenModel,
+  PlaylistModel,
+  TasteProfileModel,
+  UserModel,
+} from "@/models";
+import { ARTIST_VIDEOS_SHOWN } from "./artistVideos";
 import { discoverCards } from "./refreshDiscovery";
-import { followedMoods } from "./refreshMoods";
 import { isRebuilding, rebuildRecommendations } from "./rebuildRecommendations";
 
 import { Types } from "mongoose";
-import { refreshNewReleases } from "./refreshNewReleases";
-import { buildHomeLayout } from "./buildHomeLayout";
+import { newReleasesDue, refreshNewReleases } from "./refreshNewReleases";
+import { HOME_LAYOUT_VERSION, buildHomeLayout } from "./buildHomeLayout";
 import { radioArtists } from "./startRadio";
 import { withPlaylistDetails } from "../playlists";
-import { Logger } from "@/loaders";
-import { TRENDING_VIDEOS_ID, getTrendingVideos } from "./trendingVideos";
 
 const HOUR = 60 * 60 * 1000;
-/** new releases are looked up again after this */
-const FEED_TTL = 3 * HOUR;
 /** the profile is rebuilt in the background after this, even without new listens */
 const PROFILE_TTL = 24 * HOUR;
 
@@ -35,7 +37,7 @@ const buildSlowSections = async (profile: TasteProfile) => {
   return feed;
 };
 
-/** The radios on the page, as it shows them: cover, main artists, first songs. */
+/** The radios on the page, as it shows them: cover, main artists, first tracks. */
 const loadRadios = async (plan: HomeSectionPlan[]) => {
   const ids = plan.flatMap((section) =>
     section.type == "radio" ? [section.playlistId] : []
@@ -105,7 +107,14 @@ export const buildHomeFeed = async (
 
   if (!profile) {
     rebuildRecommendations(userId);
-    return { building: true, needsOnboarding, mixes: [], jumpBackIn, sections: [] };
+    return {
+      building: true,
+      needsOnboarding,
+      mixes: [],
+      dailyMoods: [],
+      jumpBackIn,
+      sections: [],
+    };
   }
 
   if (Date.now() - new Date(profile.builtAt).getTime() > PROFILE_TTL)
@@ -114,12 +123,15 @@ export const buildHomeFeed = async (
   // the mixes (artist and genre, the most relevant first), and the New Releases mix
   // (shown with the new releases)
   const releasesMix = profile.releasesMix?.active ? profile.releasesMix : undefined;
+  const dailyMoods = profile.dailyMoods?.moods || [];
   const slots = [...profile.mixes, ...(profile.genreMixes || [])]
     .filter((slot) => slot.active)
     .sort((a, b) => (b.relevance || 0) - (a.relevance || 0));
   const playlists = await PlaylistModel.find({
     _id: {
-      $in: [...slots, ...(releasesMix ? [releasesMix] : [])].map((slot) => slot.playlistId),
+      $in: [...slots, ...(releasesMix ? [releasesMix] : []), ...dailyMoods].map(
+        (slot) => slot.playlistId
+      ),
     },
   })
     .select({ tracks: 0 })
@@ -139,22 +151,26 @@ export const buildHomeFeed = async (
   };
   const mixes = slots.flatMap(mixCard);
   const releasesCard = releasesMix ? mixCard(releasesMix)[0] : undefined;
+  // a daily mood's cover is four of its albums: its name goes under it, then its artists
+  const moodCards = dailyMoods.flatMap(mixCard);
 
   let feed = profile.feed;
   const key = String(userId);
   if (!feed) feed = await buildSlowSections(profile);
-  else if (
-    Date.now() - new Date(feed.builtAt).getTime() > FEED_TTL &&
-    !refreshingFeeds.has(key)
-  ) {
+  // looked up again once a week, on Fridays (see lastReleaseDay)
+  else if (newReleasesDue(profile) && !refreshingFeeds.has(key)) {
     refreshingFeeds.add(key);
     buildSlowSections(profile)
       .catch(() => {})
       .finally(() => refreshingFeeds.delete(key));
   }
 
-  // profiles from before home layouts get theirs now, shown on a later visit
-  if (!profile.home && !layingOut.has(key)) {
+  // profiles without a layout, or with one from before the current kinds of sections,
+  // get a new one now, shown on a later visit
+  if (
+    (profile.home?.version || 0) < HOME_LAYOUT_VERSION &&
+    !layingOut.has(key)
+  ) {
     layingOut.add(key);
     buildHomeLayout(profile)
       .catch(() => {})
@@ -164,9 +180,6 @@ export const buildHomeFeed = async (
   const plan: HomeSectionPlan[] = profile.home?.sections || [
     { type: "newReleases" },
   ];
-  // layouts from before trending videos were a section get them at the end
-  if (!plan.some((section) => section.type == "trendingVideos"))
-    plan.push({ type: "trendingVideos" });
 
   // the Discover sections' cards, by genre, and the genres' params (for their pages)
   const discoverGenres = plan.flatMap((section) =>
@@ -182,23 +195,17 @@ export const buildHomeFeed = async (
       .select({ title: 1, params: 1 })
       .lean(),
   ]);
-  // the favourite moods' mixes (those that are not favourites any more are left out)
-  // switched off for now: no mood sections, even in layouts built earlier
-  const moodSlots: ReturnType<typeof followedMoods> = [];
-  const moodPlaylists = await PlaylistModel.find({
-    _id: { $in: moodSlots.flatMap((slot) => slot.mixes.map((mix) => mix.playlistId)) },
-  })
-    .select({ id: 1, title: 1, thumbnails: 1, author: 1 })
-    .lean();
-
-  const [radios, trendingVideos] = await Promise.all([
+  // the artists' videos the user has already played are not offered again
+  const videoIds = plan.flatMap((section) =>
+    section.type == "artistVideos" ? (section.tracks || []).map((track) => track.id) : []
+  );
+  const [radios, watched] = await Promise.all([
     loadRadios(plan),
-    // the page does without them when YouTube Music does not answer
-    getTrendingVideos().catch((err) => {
-      Logger.error(`Trending videos failed: ${err}`);
-      return [];
-    }),
+    videoIds.length
+      ? ListenModel.distinct("track.id", { userId, "track.id": { $in: videoIds } })
+      : Promise.resolve([] as string[]),
   ]);
+  const seen = new Set<string>(watched);
   const sections = plan.flatMap((section): HomeSection[] => {
     if (section.type == "discover") {
       const items = discover.get(section.genre) || [];
@@ -207,41 +214,27 @@ export const buildHomeFeed = async (
         ? [{ type: "discover", title: `Discover ${section.genre}`, params, items }]
         : [];
     }
-    if (section.type == "mood") {
-      const slot = moodSlots.find((slot) => slot.params == section.params);
-      const playlists = (slot?.mixes || []).flatMap((mix): PlaylistCard[] => {
-        const playlist = moodPlaylists.find((playlist) => playlist.id == mix.playlistId);
-        return playlist
-          ? [
-              {
-                id: playlist.id,
-                title: playlist.title,
-                thumbnails: playlist.thumbnails,
-                author: playlist.author.name,
-                sub: mix.artists.join(", "),
-              },
-            ]
-          : [];
-      });
-      return slot && playlists.length
-        ? [{ type: "mood", title: slot.title, params: slot.params, playlists }]
-        : [];
-    }
     if (section.type == "radio") {
       const radio = radios.get(section.playlistId);
       return radio ? [{ type: "radio", radio }] : [];
     }
-    if (section.type == "trendingVideos")
-      return trendingVideos.length
+    if (section.type == "artistVideos") {
+      const tracks = (section.tracks || [])
+        .filter((track) => !seen.has(track.id))
+        .slice(0, ARTIST_VIDEOS_SHOWN);
+      return tracks.length
         ? [
             {
-              type: "videos",
-              title: "Trending videos",
-              playlistId: TRENDING_VIDEOS_ID,
-              tracks: trendingVideos,
+              type: "artistVideos",
+              artist: { id: section.artistId, name: section.name },
+              playlistId: section.playlistId,
+              tracks,
             },
           ]
         : [];
+    }
+    // trending videos are no longer on the home page (layouts built earlier list them)
+    if (section.type == "trendingVideos") return [];
     return feed!.newReleases.length
       ? [
           {
@@ -258,6 +251,7 @@ export const buildHomeFeed = async (
     building: isRebuilding(userId) && !mixes.length,
     needsOnboarding,
     mixes,
+    dailyMoods: moodCards,
     jumpBackIn,
     sections,
   };

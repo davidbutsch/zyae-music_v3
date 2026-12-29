@@ -2,6 +2,7 @@ import { Box, Stack, SxProps, Typography, useMediaQuery } from "@mui/material";
 import { useEffect, useRef, useState } from "react";
 
 import { useAppSelector } from "@/hooks";
+import { useAudioElement } from "../hooks/useAudioElement";
 import { colors, theme } from "@/styles";
 
 function formatDuration(secs: number) {
@@ -32,11 +33,11 @@ type Drag = {
 //
 // The position is painted straight onto the DOM every frame, never through React
 // state or `sx`: each new `sx` value makes MUI add a new CSS rule to the page, and
-// doing that 60 times a second while a song played made the whole interface lag.
+// doing that 60 times a second while a track played made the whole interface lag.
 export const PlayerSlider = ({ sx }: { sx?: SxProps }) => {
   const xs = useMediaQuery(theme.breakpoints.only("xs"));
 
-  const audio = document.querySelector<HTMLAudioElement>("#audio");
+  const audio = useAudioElement();
 
   const { queue, activeQueueIndex, loadingAudio } = useAppSelector(
     (state) => state.player
@@ -68,6 +69,9 @@ export const PlayerSlider = ({ sx }: { sx?: SxProps }) => {
   const getTime = () => {
     if (!audio || loading.current) return 0;
     if (drag.current) return drag.current.time;
+    // the restored track, before it has got back to where it was left
+    if (audio.dataset.startAt && audio.dataset.startFor === audio.dataset.trackId)
+      return Number(audio.dataset.startAt);
 
     if (
       seekTarget.current !== null &&
@@ -166,6 +170,8 @@ export const PlayerSlider = ({ sx }: { sx?: SxProps }) => {
     if (moved || e.pointerType === "mouse") {
       const target = timeAt(e.clientX);
       seekTarget.current = target;
+      // the user chose where to be: the restored position no longer applies
+      delete audio.dataset.startAt;
       audio.currentTime = target;
 
       // never stay stuck on the target if the seek does not land where expected

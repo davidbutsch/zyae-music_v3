@@ -16,7 +16,9 @@ export const getTrackRadio = (trackId: string): Promise<Playlist> =>
  * Resolves to whether the radio started.
  */
 export const useRadio = () => {
-  const { playQueue } = useQueue();
+  // the radio is usually started from the track that is playing: that must start
+  // the radio, not just open the player
+  const { playQueue } = useQueue({ openIfPlaying: false });
   const { setNotification } = useNotification();
   const [loading, setLoading] = useState(false);
 

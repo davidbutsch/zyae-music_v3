@@ -2,11 +2,13 @@ import { HomeSectionPlan, TasteProfile } from "@/types";
 
 import { Logger } from "@/loaders";
 import { TasteProfileModel } from "@/models";
-import { followedMoods } from "./refreshMoods";
 import { likedGenres } from "./likedGenres";
 import { startRadio } from "./startRadio";
+import { artistVideoSections } from "./artistVideos";
 
 const DAY = 24 * 60 * 60 * 1000;
+/** raised when layouts get new kinds of sections, so older ones are made again */
+export const HOME_LAYOUT_VERSION = 2;
 const RADIOS = 3;
 /** the favourites radios are chosen from, a few each day */
 const RADIO_SEEDS = 12;
@@ -58,7 +60,7 @@ const spread = (sections: HomeSectionPlan[], random: () => number) => {
 
 /**
  * Lays out the user's home page for the day, with their profile: up to three
- * radios from favourite songs (by different artists, different ones each day; made
+ * radios from favourite tracks (by different artists, different ones each day; made
  * now, as playlists) and the order of all the sections after the mixes and "Jump
  * back in".
  */
@@ -84,7 +86,7 @@ export const buildHomeLayout = async (profile: TasteProfile) => {
     }
   }
 
-  // a Discover section for each genre the user likes, and their favourite moods' mixes
+  // a Discover section for each genre the user likes
   const liked = await likedGenres(profile.userId, profile);
   const discover: HomeSectionPlan[] = liked
     .filter((genre) =>
@@ -93,20 +95,15 @@ export const buildHomeLayout = async (profile: TasteProfile) => {
       )
     )
     .map((genre) => ({ type: "discover", genre: genre.title }));
-  // mood mixes are switched off for now (to be reworked)
-  // const moods: HomeSectionPlan[] = followedMoods(profile)
-  //   .filter((slot) => slot.favorite && slot.mixes.length)
-  //   .map((slot) => ({ type: "mood", params: slot.params }));
+
+  // music videos from a couple of top artists (not those with a radio today, if others have videos)
+  const videos = await artistVideoSections(profile, random, artists);
 
   const home = {
     builtAt: new Date(),
+    version: HOME_LAYOUT_VERSION,
     sections: spread(
-      [
-        ...radios,
-        ...discover,
-        { type: "newReleases" },
-        { type: "trendingVideos" },
-      ],
+      [...radios, ...discover, ...videos, { type: "newReleases" }],
       random
     ),
   };

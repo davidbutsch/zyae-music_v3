@@ -54,11 +54,9 @@ export const tasteProfileSchema = new Schema<TasteProfile, TasteProfileModel>({
   // cards and tracks only shown back to the client: no need to describe them field by field
   feed: Schema.Types.Mixed,
   genres: Schema.Types.Mixed,
+  listening: Schema.Types.Mixed,
   discover: Schema.Types.Mixed,
-  moods: Schema.Types.Mixed,
-  moodChoices: [
-    new Schema({ params: String, picked: Boolean, at: Date }, { _id: false }),
-  ],
+  dailyMoods: Schema.Types.Mixed,
   home: Schema.Types.Mixed,
 });
 

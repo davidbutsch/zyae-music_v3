@@ -4,9 +4,9 @@ import { buildHomeLayout } from "./buildHomeLayout";
 import { buildTasteProfile } from "./buildTasteProfile";
 import { refreshDiscovery } from "./refreshDiscovery";
 import { refreshGenreMixes } from "./refreshGenreMixes";
-import { refreshMoods } from "./refreshMoods";
+import { refreshDailyMoodsIfStale } from "./dailyMoods";
 import { refreshMixes } from "./refreshMixes";
-import { refreshNewReleases } from "./refreshNewReleases";
+import { newReleasesDue, refreshNewReleases } from "./refreshNewReleases";
 
 /** After this many new listens the profile (and the mixes) are rebuilt. */
 export const LISTENS_PER_REBUILD = 15;
@@ -21,7 +21,8 @@ export const isRebuilding = (userId: Types.ObjectId | string) =>
 /**
  * Rebuilds a user's taste profile, mixes (artist and genre), Discover playlists and
  * mood mixes (those due) and home page layout (with its radios),
- * and looks up their new releases again (the home feed's, and the New Releases mix).
+ * and, once a week (on Fridays, see lastReleaseDay), looks up their new releases
+ * again (the home feed's, and the New Releases mix).
  * At most one rebuild per user runs at a time. A request while one runs makes it run
  * once more afterwards, so what changed meanwhile (artists picked on the home page)
  * isn't missed.
@@ -44,11 +45,14 @@ export const rebuildRecommendations = async (
     await refreshGenreMixes(profile, mixes);
     // each only does what is due (a week old, or new): usually nothing
     await refreshDiscovery(profile);
-    // moods are switched off for now (to be reworked)
-    // await refreshMoods(profile);
+    // made daily for everyone (refreshDailyMoods): here only if today's are missing,
+    // in the background (it reads the whole candidate pool)
+    refreshDailyMoodsIfStale(profile.userId).catch(() => {});
     await buildHomeLayout(profile);
-    const { mix } = await refreshNewReleases(profile);
-    await mix;
+    if (newReleasesDue(profile)) {
+      const { mix } = await refreshNewReleases(profile);
+      await mix;
+    }
     Logger.info(
       `Recommendations rebuilt for ${key} in ${Math.round((Date.now() - started) / 1000)}s`
     );

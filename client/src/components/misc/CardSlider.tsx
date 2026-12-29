@@ -104,14 +104,18 @@ export const CardSlider = ({
           <Typography
             sx={{
               textTransform: "capitalize",
+              // a long title ends in "…" before the buttons
+              minWidth: 0,
+              mr: 2,
             }}
             variant="h5"
             fontWeight={500}
+            noWrap
           >
             {title}
           </Typography>
         )}
-        <Stack direction="row" spacing={1} ml="auto">
+        <Stack direction="row" spacing={1} ml="auto" flexShrink={0}>
           {moreUrl && (
             <Button
               variant="outlined"

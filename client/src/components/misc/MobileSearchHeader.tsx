@@ -33,6 +33,8 @@ export type MobileSearchHeaderProps = {
     filters: string[];
     persistFilters?: boolean;
   };
+  // id of the search input, for focusing it from elsewhere
+  inputId?: string;
   sx?: SxProps;
 };
 
@@ -40,6 +42,7 @@ const SearchBar = ({
   basicOptions: { query, setQuery, expanded, setExpanded },
   headerOptions: { head = "Search", placeholder = "Search Zyae Music" },
   searchOptions: { filters, persistFilters },
+  inputId,
   sx,
 }: MobileSearchHeaderProps) => {
   const navigate = useAppNavigate();
@@ -147,6 +150,7 @@ const SearchBar = ({
           navigate(`../${filter || filters[0]}/${query}`)
         }
         onCancel={() => navigate(`../${filter || filters[0]}`)}
+        inputId={inputId}
         sx={{ width: "100%" }}
       />
       {/* a single filter (a search with nothing to filter by) needs no chips */}

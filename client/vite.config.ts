@@ -9,9 +9,16 @@ export default defineConfig({
   plugins: [react(), mkcert()],
   base: "/",
   resolve: {
-    alias: {
-      "@": path.resolve(__dirname, "./src/"),
-    },
+    alias: [
+      { find: "@", replacement: path.resolve(__dirname, "./src/") },
+      // the menus' drawer: the browser's ResizeObserver, not a ponyfill polling the
+      // page's layout every frame (see the file). Only this exact import: the shim
+      // itself still reaches the ponyfill through its full path.
+      {
+        find: /^@juggle\/resize-observer$/,
+        replacement: path.resolve(__dirname, "./src/libs/nativeResizeObserver.ts"),
+      },
+    ],
   },
   server: {
     host: "localhost",

@@ -17,7 +17,6 @@ import { useAppNavigate, useAppSelector, useLocalStorage } from "@/hooks";
 import { Button, Stack, Typography, useMediaQuery } from "@mui/material";
 
 import { useMenu } from "@/features/menus/hooks/useMenu";
-import { GenreCards, useLikedGenres } from "@/features/genres";
 import { AuthPromptPage } from "@/features/misc";
 import { Filters } from "@/features/search";
 import { theme } from "@/styles";
@@ -130,39 +129,9 @@ const SortByButton = ({
   );
 };
 
-/** the entry that opens the genres page: not a saved item itself */
-const GENRES_ENTRY = "savedGenres";
 /** the entry that opens the downloads: not a saved item either */
 const DOWNLOADS_ENTRY = "savedDownloads";
-
-/** The genres the user likes: saved ones, then those they listen to. */
-const SavedGenres = () => {
-  const { data: genres } = useLikedGenres();
-
-  if (!genres)
-    return (
-      <LoadingBubbles
-        sx={{ pt: "15vh", display: "flex", justifyContent: "center" }}
-      />
-    );
-  if (!genres.length)
-    return (
-      <Typography color="text.secondary">
-        Save a genre from its page, or play some music: the genres you listen
-        to show up here.
-      </Typography>
-    );
-
-  return (
-    <GenreCards
-      title="Genres"
-      genres={genres.map((genre) => ({
-        ...genre,
-        sub: genre.saved ? undefined : "From your listening",
-      }))}
-    />
-  );
-};
+const DOWNLOADS_COVER = "/images/playlists/downloads.svg";
 
 const SavedList = () => {
   const xs = useMediaQuery(theme.breakpoints.only("xs"));
@@ -188,36 +157,26 @@ const SavedList = () => {
   const { data: results } = useSavedQueryResults(query!, {
     enabled: Boolean(query),
   });
-  const { data: likedGenres } = useLikedGenres();
   const downloads = useDownloads();
 
-  // genres are not listed with the rest: one entry opens them all
+  // followed genres are kept as saved items, but not shown as saved
   const listed = (Boolean(query) ? results : saved)?.filter(
     (item) => item.type != "genre"
   );
-  const genresEntry: GenericCard | undefined = likedGenres?.length
-    ? {
-        id: GENRES_ENTRY,
-        type: "playlist",
-        title: "Genres",
-        thumbnails: likedGenres[0].thumbnails,
-        sub: `${likedGenres.length} ${likedGenres.length == 1 ? "genre" : "genres"}`,
-      }
-    : undefined;
-
   const firstDownload = downloads.collections[0] || downloads.tracks[0];
   const downloadsEntry: GenericCard | undefined = firstDownload
     ? {
         id: DOWNLOADS_ENTRY,
         type: "playlist",
         title: "Downloads",
-        thumbnails: firstDownload.thumbnails,
+        // its own cover, a match for Saved Tracks', not the latest download's
+        thumbnails: [{ url: DOWNLOADS_COVER, width: "544", height: "544" }],
         sub: `${downloads.tracks.length} ${
-          downloads.tracks.length == 1 ? "song" : "songs"
+          downloads.tracks.length == 1 ? "track" : "tracks"
         }`,
       }
     : undefined;
-  const entries = [downloadsEntry, genresEntry].filter(
+  const entries = [downloadsEntry].filter(
     (entry): entry is GenericCard => !!entry
   );
 
@@ -253,9 +212,7 @@ const SavedList = () => {
           items={items}
           view={view}
           elementProps={(item) =>
-            item.id == GENRES_ENTRY
-              ? { onClick: () => navigate("/saved/genres") }
-              : item.id == DOWNLOADS_ENTRY
+            item.id == DOWNLOADS_ENTRY
               ? { onClick: () => navigate("/saved/downloads") }
               : {}
           }
@@ -276,7 +233,7 @@ const SavedList = () => {
 const SavedBody = () => {
   const { filter } = useParams();
   if (filter == "downloads") return <Downloads />;
-  return filter == "genres" ? <SavedGenres /> : <SavedList />;
+  return <SavedList />;
 };
 
 const SavedContent = () => {

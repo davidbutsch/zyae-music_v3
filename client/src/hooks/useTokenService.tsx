@@ -1,11 +1,10 @@
 import { API_URL, AUTH_API_URL } from "@/config";
 import { axios, queryClient } from "@/libs";
 import { clearUser, setUser } from "@/stores";
-import { useAppDispatch, useAppSelector } from ".";
+import { useAppDispatch } from ".";
 import { useEffect, useState } from "react";
 
 import { User, prepareGoogleSignIn } from "@/features/auth";
-import { usePlaylist } from "@/features/playlists";
 import {
   isNetworkError,
   setOffline,
@@ -68,10 +67,8 @@ export const useTokenService = () => {
     "loading"
   );
 
-  const user = useAppSelector((state) => state.user);
-  usePlaylist(user?.tracksId!, {
-    enabled: Boolean(user),
-  });
+  // (Saved Tracks and the user's playlists load in SavedPlaylistsLoader: subscribed to
+  // here, every change to them re-rendered the whole app)
 
   const signIn = async () => {
       try {

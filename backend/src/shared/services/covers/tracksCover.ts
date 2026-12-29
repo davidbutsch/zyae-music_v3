@@ -18,7 +18,7 @@ type CoveredPlaylist = Pick<Playlist, "id" | "tracks" | "cover"> & {
 };
 
 /**
- * Brings the cover of a playlist the user made in line with its songs: four of its
+ * Brings the cover of a playlist the user made in line with its tracks: four of its
  * albums in a grid, one album's art with fewer, the default cover when empty. It is
  * redrawn only when the albums it shows change. Changes the playlist in place (the
  * caller saves it) and says whether it changed.

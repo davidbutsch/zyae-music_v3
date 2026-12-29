@@ -3,6 +3,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { LyricLine, Lyrics } from "../hooks";
 import { setPlayback } from "@/stores";
 import { useAppDispatch } from "@/hooks";
+import { lyricsGesture } from "../lyricsGesture";
 
 // how long auto-scrolling waits after the user scrolled the lyrics themselves
 const USER_SCROLL_PAUSE_MS = 3000;
@@ -11,7 +12,7 @@ const ANCHOR = 0.3;
 // how long the lyrics must be still before a user scroll counts as finished
 const SCROLL_SETTLE_MS = 150;
 
-/** The line being sung at this point in the song, or -1 before the first. */
+/** The line being sung at this point in the track, or -1 before the first. */
 const lineAt = (lines: LyricLine[], ms: number) => {
   let i = -1;
   // lines are sorted; a short list, so a linear scan is plenty
@@ -24,7 +25,7 @@ const audioMs = () =>
 
 /**
  * Apple Music style lyrics: the current line is bright and kept in place as the
- * song plays, the others are dimmed. Tapping a line plays from there.
+ * track plays, the others are dimmed. Tapping a line plays from there.
  *
  * Styles here are inline on purpose: lines change several times a minute, and
  * `sx` values would add a new CSS rule to the page each time (see PlayerSlider).
@@ -45,7 +46,7 @@ export const LyricsView = ({
   const lineRefs = useRef<(HTMLDivElement | null)[]>([]);
   const [index, setIndex] = useState(-1);
 
-  // only touches and the wheel count: scrolls made here to follow the song do not
+  // only touches and the wheel count: scrolls made here to follow the track do not
   const lastUserScroll = useRef(0);
   // the user is reading elsewhere: lines lose their blur so they can be read
   const [browsing, setBrowsing] = useState(false);
@@ -83,7 +84,7 @@ export const LyricsView = ({
     });
   };
 
-  // keep the current line in place as the song moves on, unless the user is
+  // keep the current line in place as the track moves on, unless the user is
   // reading elsewhere (opening the view is handled below, without scrolling)
   useEffect(() => {
     if (!active) return;
@@ -92,7 +93,7 @@ export const LyricsView = ({
     scrollToLine(index, true);
   }, [index]);
 
-  // Opening the view (or a new song) starts at the line playing now, before it
+  // Opening the view (or a new track) starts at the line playing now, before it
   // shows: the line it last saw may be long gone, as it stops following the
   // audio while hidden.
   useLayoutEffect(() => {
@@ -115,7 +116,7 @@ export const LyricsView = ({
     setBrowsing(true);
   };
 
-  // the user scrolled back to the current line and let go: follow the song again
+  // the user scrolled back to the current line and let go: follow the track again
   const resumeIfCurrentLineInView = () => {
     if (!lastUserScroll.current || touching.current) return;
 
@@ -141,6 +142,13 @@ export const LyricsView = ({
 
   useEffect(() => () => clearTimeout(settleTimer.current), []);
 
+  // while the user reads elsewhere, a drag down scrolls the lyrics, not the card;
+  // closing the lyrics forgets it all, so the next drag down pulls the card again
+  useEffect(() => {
+    lyricsGesture.setBrowsing(active && browsing);
+    if (!active) lyricsGesture.release();
+  }, [active, browsing]);
+
   const seekTo = (i: number) => {
     const audio = document.querySelector<HTMLAudioElement>("#audio");
     if (!audio) return;
@@ -157,13 +165,16 @@ export const LyricsView = ({
   return (
     <div
       ref={scrollerRef}
-      // the player card does not treat drags here as pulling it down
-      data-no-drag
+      // drags here are shared with the player card: see lyricsGesture
+      data-lyrics-scroller
       onTouchStart={() => {
         touching.current = true;
         markUserScroll();
       }}
-      onTouchMove={markBrowsing}
+      onTouchMove={() => {
+        // this drag is pulling the player card down, not scrolling the lyrics
+        if (!lyricsGesture.pullingCard) markBrowsing();
+      }}
       onTouchEnd={() => {
         touching.current = false;
         // lifting the finger without a fling gives no more scroll events
@@ -235,7 +246,7 @@ export const LyricsView = ({
       ) : lyrics.state === "plain" ? (
         <div style={{ padding: "8% 0 40%" }}>
           <div style={{ fontSize: 13, opacity: 0.5, marginBottom: 16 }}>
-            These lyrics aren't synced to the song
+            These lyrics aren't synced to the track
           </div>
           <div
             style={{

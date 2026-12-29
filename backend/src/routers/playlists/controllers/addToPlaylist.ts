@@ -10,9 +10,10 @@ import { JoiTrack, JoiZyaePlaylist } from "@/schemas";
 import { NextFunction, Request, Response } from "express";
 
 import Joi from "joi";
-import { PlaylistModel } from "@/models";
+import { PlaylistModel, UserModel } from "@/models";
+import { analyzeLikedTracks } from "@/jobs/tracks";
 import { newInternalError } from "@/utils";
-import { updateTracksCover, validate } from "@/shared";
+import { completeTrack, updateTracksCover, validate } from "@/shared";
 
 export const addToPlaylist = async (
   req: Request,
@@ -46,7 +47,8 @@ export const addToPlaylist = async (
     if (typeof track == "string")
       throw new InternalServerError("Not implemented");
     else {
-      playlist.tracks.unshift(track);
+      // saved while the player was still loading it, it may lack its album
+      playlist.tracks.unshift(await completeTrack(track));
       playlist.trackCount = playlist.tracks.length;
       await updateTracksCover(playlist);
       await playlist.save();
@@ -56,6 +58,11 @@ export const addToPlaylist = async (
       };
 
       res.json(response);
+
+      // a liked track is analyzed for the liked tracks' genre and mood filter
+      UserModel.exists({ tracksId: playlist.id })
+        .then((owner) => owner && analyzeLikedTracks())
+        .catch(() => {});
     }
   } catch (err) {
     console.log(err);

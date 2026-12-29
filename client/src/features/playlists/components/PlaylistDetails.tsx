@@ -109,6 +109,8 @@ export const PlaylistDetails = ({
         placeholder="Add description (optional)"
         value={playlistDescription}
         onChange={(e) => setPlaylistDescription(e.currentTarget.value)}
+        // the server's limit
+        inputProps={{ maxLength: 300 }}
         multiline
         rows={4}
         sx={{
@@ -148,8 +150,10 @@ export const PlaylistDetails = ({
         onClick={() => {
           const payload = {
             title: playlistTitle,
-            description:
-              playlistDescription == "" ? undefined : playlistDescription,
+            // a new playlist without one has none; an edited one's can be cleared
+            description: playlist
+              ? playlistDescription.trim()
+              : playlistDescription.trim() || undefined,
             public: isPublic,
           };
           if (!playlist) createPlaylistMutation.mutate(payload);

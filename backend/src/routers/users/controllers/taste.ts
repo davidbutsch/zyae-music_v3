@@ -7,7 +7,7 @@ import { newInternalError } from "@/utils";
 
 const JoiTasteItemId = Joi.string().min(11).max(24).required();
 
-/** Takes a song or an artist out of the user's taste (their recommendations). */
+/** Takes a track or an artist out of the user's taste (their recommendations). */
 export const removeTasteItem = async (
   req: Request,
   res: Response,

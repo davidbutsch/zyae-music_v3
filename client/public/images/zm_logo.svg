@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<svg id="Layer_2" data-name="Layer 2" xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" viewBox="0 0 464 512">
+<svg id="Layer_2" data-name="Layer 2" xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" viewBox="0 0 464 512" width="464" height="512">
   <defs>
     <style>
       .cls-1 {
@@ -12,22 +12,37 @@
 
       .cls-2 {
         fill: #105236;
+        stroke: #105236;
+        stroke-width: 2.5px;
+        stroke-linejoin: round;
       }
 
       .cls-3 {
         fill: #f385b3;
+        stroke: #f385b3;
+        stroke-width: 2.5px;
+        stroke-linejoin: round;
       }
 
       .cls-4 {
         fill: #28cd88;
+        stroke: #28cd88;
+        stroke-width: 2.5px;
+        stroke-linejoin: round;
       }
 
       .cls-5 {
         fill: #20a46d;
+        stroke: #20a46d;
+        stroke-width: 2.5px;
+        stroke-linejoin: round;
       }
 
       .cls-6 {
         fill: #1c905f;
+        stroke: #1c905f;
+        stroke-width: 2.5px;
+        stroke-linejoin: round;
       }
     </style>
     <linearGradient id="linear-gradient" x1="25.26" y1="383.74" x2="235.36" y2="609.2" gradientUnits="userSpaceOnUse">

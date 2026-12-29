@@ -1,4 +1,4 @@
-import { useLayoutEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Box, Typography } from "@mui/material";
 
 import { ArtistText } from "@/features/artists";
@@ -15,7 +15,7 @@ const AXIS_LOCK_PX = 10;
 // a swipe this far across the row (as a share of its width), or a flick, removes it
 const REMOVE_SHARE = 0.35;
 const FLICK_PX_PER_MS = 0.5;
-// dragging a song this close to the top or bottom of the list scrolls it
+// dragging a track this close to the top or bottom of the list scrolls it
 const EDGE_PX = 56;
 const EDGE_SPEED_PX = 10;
 const SHIFT_MS = 200;
@@ -25,7 +25,7 @@ const LIFTED = "scale(1.02)";
 type Drag = { from: number; to: number; height: number };
 
 /**
- * The songs coming up after the current one. Tapping a song plays it, the handle
+ * The tracks coming up after the current one. Tapping a track plays it, the handle
  * on the right drags it to another place, and swiping it sideways removes it.
  *
  * Rows move with transforms (never re-laid out mid-gesture); the queue itself
@@ -34,7 +34,7 @@ type Drag = { from: number; to: number; height: number };
 export const QueueList = ({
   scrollerRef,
 }: {
-  // the element the list scrolls in, scrolled while a song is dragged to its edges
+  // the element the list scrolls in, scrolled while a track is dragged to its edges
   scrollerRef: React.RefObject<HTMLElement>;
 }) => {
   const dispatch = useAppDispatch();
@@ -43,7 +43,7 @@ export const QueueList = ({
   const start = activeQueueIndex + 1;
   const upcoming = queue.slice(start);
 
-  // keys that stay with a song as it moves, even for a song queued twice
+  // keys that stay with a track as it moves, even for a track queued twice
   const seen = new Map<string, number>();
   const keys = upcoming.map((track) => {
     const n = seen.get(track.id) ?? 0;
@@ -58,7 +58,7 @@ export const QueueList = ({
   const rowRefs = useRef(new Map<string, HTMLDivElement>());
   const contentRefs = useRef(new Map<string, HTMLDivElement>());
 
-  // --- dragging a song by its handle to another place ---
+  // --- dragging a track by its handle to another place ---
 
   const [drag, setDrag] = useState<Drag | null>(null);
   // the drop has to land without the other rows animating back: see below
@@ -157,7 +157,7 @@ export const QueueList = ({
     // they are laid out there instead. Both change in one go, without animating.
     setInstant(true);
     setDrag(null);
-    // where the song is now: the current song may have changed mid-drag
+    // where the track is now: the current track may have changed mid-drag
     const { start, keys } = latest.current;
     const from = keys.indexOf(d.key);
     const to = Math.min(keys.length - 1, Math.max(0, from + d.to - d.from));
@@ -185,7 +185,7 @@ export const QueueList = ({
     setInstant(false);
   }, [instant]);
 
-  // --- swiping a song sideways to remove it ---
+  // --- swiping a track sideways to remove it ---
 
   const swipe = useRef<{
     key: string;
@@ -195,9 +195,22 @@ export const QueueList = ({
     dx: number;
     trail: { x: number; t: number }[];
   } | null>(null);
-  // a swipe ends with a click on the row, which must not play the song
+  // a swipe ends with a click on the row, which must not play the track
   const swallowClick = useRef(false);
   const removing = useRef(new Set<string>());
+
+  // Once a swipe is sideways the row keeps it: without this the browser may still
+  // start scrolling the list mid-swipe (pointercancel), snapping the row back.
+  const listRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const list = listRef.current;
+    if (!list) return;
+    const hold = (e: TouchEvent) => {
+      if (swipe.current?.axis === "x" && e.cancelable) e.preventDefault();
+    };
+    list.addEventListener("touchmove", hold, { passive: false });
+    return () => list.removeEventListener("touchmove", hold);
+  }, [upcoming.length > 0]);
 
   const onRowDown = (e: React.PointerEvent, key: string) => {
     swallowClick.current = false;
@@ -268,7 +281,7 @@ export const QueueList = ({
       return;
     }
 
-    // off the side, then the gap closes, then the song leaves the queue
+    // off the side, then the gap closes, then the track leaves the queue
     removing.current.add(s.key);
     content.style.transform = `translateX(${Math.sign(s.dx) * width}px)`;
     content.style.opacity = "0";
@@ -306,12 +319,12 @@ export const QueueList = ({
     );
 
   return (
-    <div>
+    <div ref={listRef}>
       {upcoming.map((track, i) => {
         const key = keys[i];
         const lifted = drag?.from === i;
 
-        // the rows between where the song was and where it is going make room
+        // the rows between where the track was and where it is going make room
         let shift = 0;
         if (drag && !lifted) {
           if (drag.from < drag.to && i > drag.from && i <= drag.to)

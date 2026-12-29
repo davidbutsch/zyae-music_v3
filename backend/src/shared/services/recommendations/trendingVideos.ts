@@ -1,7 +1,7 @@
 import { Track } from "@/types";
 import { ytMusic } from "@/loaders";
 
-/** YouTube Music's trending videos chart (the explore page's "Trending Videos") */
+/** YouTube Music's US Top 100 Tracks chart (the Charts page's "Top Tracks") */
 export const TRENDING_VIDEOS_ID = "PL4fGSI1pDJn6O1LS0XSdF3RyO0Rq_LDeI";
 
 const COUNT = 10;

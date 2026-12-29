@@ -3,8 +3,8 @@ import { PlaylistModel } from "@/models";
 import { Types } from "mongoose";
 
 /**
- * Adds what changes as songs are added to each Zyae playlist in the list, read now:
- * how many songs it has and its cover (redrawn as its songs change; a mix's every
+ * Adds what changes as tracks are added to each Zyae playlist in the list, read now:
+ * how many tracks it has and its cover (redrawn as its tracks change; a mix's every
  * day), as the saved item keeps the cover it was saved with. Saved YouTube
  * playlists keep the count and cover they were saved with.
  */

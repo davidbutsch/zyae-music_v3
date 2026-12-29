@@ -4,6 +4,7 @@ import { AxiosError } from "axios";
 import { Playlist } from "@/features/playlists";
 import { Track } from "@/features/tracks";
 import { useMutation } from "@tanstack/react-query";
+import { useRequireAuth } from "@/features/auth/hooks";
 import { AppNotification, useNotification } from "@/providers";
 
 export const addToPlaylist = (
@@ -20,8 +21,9 @@ export const useAddToPlaylist = (
   action?: AppNotification["action"]
 ) => {
   const { setNotification } = useNotification();
+  const { requireAuth } = useRequireAuth();
 
-  return useMutation({
+  const mutation = useMutation({
     onMutate: async (track: string | Track) => {
       await queryClient.cancelQueries(["playlist", playlistId]);
 
@@ -40,6 +42,7 @@ export const useAddToPlaylist = (
           message: `Added to ${oldPlaylist?.title}`,
           thumbnail: oldPlaylist?.thumbnails[0].url,
           action,
+          link: `/playlist/${playlistId}`,
         });
       }
 
@@ -51,8 +54,8 @@ export const useAddToPlaylist = (
         icon: "fi-rr-exclamation",
       });
     },
-    // the saved list shows how many songs each playlist has
-    // the server redraws the cover from the songs: keep the new one
+    // the saved list shows how many tracks each playlist has
+    // the server redraws the cover from the tracks: keep the new one
     onSuccess: (playlist: Playlist) => {
       const old = queryClient.getQueryData<Playlist>(["playlist", playlistId]);
       if (old && playlist?.thumbnails)
@@ -65,4 +68,7 @@ export const useAddToPlaylist = (
     onSettled: () => queryClient.invalidateQueries(["saved"]),
     mutationFn: (track) => addToPlaylist(playlistId, track),
   });
+
+  // signed out, it asks to log in instead
+  return { ...mutation, mutate: requireAuth(mutation.mutate) };
 };

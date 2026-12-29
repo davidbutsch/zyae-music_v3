@@ -1,28 +1,26 @@
 import {
-  BlurBackground,
+  CollectionHead,
   Content,
   DelayFade,
   FontIcon,
   LoadingBubblesPage,
   MobileHeader,
+  PillRow,
   Playing,
-  ProgressiveImage,
   Spinner,
 } from "@/components";
-import { PlaylistDetails, usePlaylist } from "@/features/playlists";
+import {
+  PlaylistDetails,
+  useMoveInPlaylist,
+  usePlaylist,
+} from "@/features/playlists";
 import {
   useSavePlaylist,
   useSavedStatus,
   useUnsaveItem,
 } from "@/features/saved";
-import {
-  useAppNavigate,
-  useAppSelector,
-  useColorSort,
-  useLeaveOnError,
-  useScroll,
-} from "@/hooks";
-import { Box, Button, Stack, Typography, useMediaQuery } from "@mui/material";
+import { useAppNavigate, useAppSelector, useLeaveOnError } from "@/hooks";
+import { Box, Button, Typography, useMediaQuery } from "@mui/material";
 import { useLocation, useParams } from "react-router-dom";
 
 import { MenuHeader } from "@/features/menus";
@@ -34,8 +32,19 @@ import {
   syncCollection,
   useCollectionDownloadOption,
 } from "@/features/offline";
-import { useEffect } from "react";
-import { TrackSearchDrawer, TracksList } from "@/features/tracks";
+import { useEffect, useMemo, useState } from "react";
+import {
+  NoTracksMatch,
+  PULL_SEARCH_PT,
+  PullSearchBar,
+  Track,
+  TrackSearchDrawer,
+  ReorderIcon,
+  TracksList,
+  searchedTracks,
+  usePullSearch,
+  useTracksGenres,
+} from "@/features/tracks";
 import { theme } from "@/styles";
 import { insertIf } from "@/utils";
 import { Playlist } from "../types";
@@ -43,110 +52,132 @@ import {
   AddToSavedTracksButton,
   AddToSavedTracksDrawer,
 } from "./AddToSavedTracks";
+import {
+  GenreFilterChips,
+  GenreSelection,
+  filterByGenre,
+  isFiltering,
+} from "./GenreFilter";
+import { ShareButton } from "./ShareButton";
+import { MainstreamMeter } from "./MainstreamMeter";
 
-// the user's playlists change as songs are added, so they are counted as shown
-const songCount = (playlist: Playlist) => {
+/**
+ * The genre and mood filter of Saved Tracks (liked tracks): the Filter pill opens its chips,
+ * and the tracks listed (and shuffled) are the ones it keeps.
+ */
+type GenreFilter = {
+  open: boolean;
+  toggle: () => void;
+  chips: React.ReactNode;
+  /** the tracks it keeps: all of them until a genre is chosen */
+  tracks: Track[];
+  active: boolean;
+};
+
+const useGenreFilter = (playlist?: Playlist): GenreFilter => {
+  const [open, setOpen] = useState(false);
+  const [selection, setSelection] = useState<GenreSelection>({});
+
+  const tracks = playlist?.tracks || [];
+  const trackIds = useMemo(() => tracks.map((track) => track.id), [tracks]);
+  const { data: genres, isLoading } = useTracksGenres(
+    playlist?.id || "",
+    trackIds,
+    { enabled: open && !!playlist },
+  );
+
+  const active = open && isFiltering(selection);
+  const filtered = useMemo(
+    () => (active ? filterByGenre(tracks, genres, selection) : tracks),
+    [active, tracks, genres, selection],
+  );
+
+  return {
+    open,
+    toggle: () => {
+      setOpen((prev) => !prev);
+      setSelection({});
+    },
+    chips: open && (
+      <GenreFilterChips
+        tracks={tracks}
+        genres={genres}
+        loading={isLoading}
+        selection={selection}
+        setSelection={setSelection}
+      />
+    ),
+    tracks: filtered,
+    active,
+  };
+};
+
+// the user's playlists change as tracks are added, so they are counted as shown
+const trackCountLabel = (playlist: Playlist) => {
   const count =
     playlist.id.length === 24 ? playlist.tracks.length : playlist.trackCount;
   return `${count} ${count === 1 ? "track" : "tracks"}`;
 };
 
-const PlaylistHead = ({ playlist }: { playlist: Playlist }) => {
+/** The search and delete pills' actions (their drawer and menu are the page's). */
+type PlaylistActions = {
+  onSearch?: (e: React.MouseEvent<HTMLElement>) => void;
+  onDelete?: (e: React.MouseEvent<HTMLElement>) => void;
+  /** opens the name and details drawer */
+  onDetails?: (e: React.MouseEvent<HTMLElement>) => void;
+  /** the tracks can be dragged into another order (see ReorderButton) */
+  reordering?: boolean;
+  onReorder?: () => void;
+};
+
+const PlaylistHead = ({
+  playlist,
+  genreFilter,
+  actions,
+}: {
+  playlist: Playlist;
+  genreFilter?: GenreFilter;
+  actions?: PlaylistActions;
+}) => {
   const xs = useMediaQuery(theme.breakpoints.only("xs"));
 
-  const { y } = useScroll();
-
-  const { sortColors } = useColorSort(playlist.palette);
-  const backgroundColors = sortColors(["area"]);
-
   return (
-    <Stack
-      direction={xs ? "column" : "row"}
-      alignItems={"center"}
-      gap={{ sm: 5 }}
-      mb={{ xs: 4, sm: 0 }}
-      sx={{
-        pt: "calc(env(safe-area-inset-top))",
-      }}
-    >
-      <BlurBackground
-        colors={backgroundColors.map((color) => color.hex)}
-        sx={{
-          position: { xs: "fixed", sm: "absolute" },
-          top: 0,
-          left: 0,
-          width: "100%",
-
-          mask: "linear-gradient(#fff, transparent)",
-
-          ...(!xs && { opacity: 0.25 }),
-        }}
-        style={{ height: `calc(60vh - ${y}px)` }}
-      />
-      <ProgressiveImage
-        src={playlist.thumbnails[playlist.thumbnails.length - 1].url}
-        sx={{
-          position: "relative",
-          height: "auto",
-          width: {
-            xs: "30vh",
-            sm: 192,
-            md: 224,
-            lg: 256,
-          },
-
-          borderRadius: 1 / 2,
-        }}
-        style={{
-          ...(xs && {
-            transform: `scale(${Math.min(1.4, Math.max(0, (y - 750) / -750))})`,
-            transformOrigin: "bottom",
-          }),
-        }}
-      />
-      <Stack
-        position="relative"
-        mt={{ xs: 2, sm: 0 }}
-        maxWidth={{ xs: "100%", sm: "50%" }}
-        width="100%"
-        gap={{ xs: 1, sm: 2 }}
-        textAlign={xs ? "center" : undefined}
-      >
-        <Typography
-          variant="h4"
-          fontSize={{ xs: 24, sm: 32, md: 40, xl: 48 }}
-          fontWeight={500}
-          sx={{
-            whiteSpace: "nowrap",
-            textOverflow: "ellipsis",
-            overflow: "hidden",
-
-            "@supports(-webkit-line-clamp: 2)": {
-              whiteSpace: "initial",
-              display: "-webkit-box",
-              WebkitLineClamp: "2",
-              WebkitBoxOrient: "vertical",
-            },
-          }}
-        >
-          {playlist.title}
-        </Typography>
-        {/* <Typography color="text.secondary">
-          Playlist by {playlist.author.name}
-        </Typography> */}
-        <Typography color="text.secondary" mt={{ xs: -1, sm: -2 }}>
-          {songCount(playlist)}
+    <CollectionHead
+      cover={playlist.thumbnails[playlist.thumbnails.length - 1].url}
+      banner={playlist.banner}
+      title={playlist.title}
+      palette={playlist.palette}
+      // phones: who made it, with the count; elsewhere the count and its details
+      sub={
+        xs
+          ? `${
+              playlist.author?.name
+                ? `Playlist by ${playlist.author.name} • `
+                : ""
+            }${trackCountLabel(playlist)}`
+          : undefined
+      }
+      details={
+        <>
+          {trackCountLabel(playlist)}
           {/* durations and years only exist for YouTube's playlists */}
-          {!xs &&
-            playlist.duration &&
+          {playlist.duration &&
             // Zyae's own playlists store a placeholder for it
             playlist.duration !== "not implemented" &&
             ` • ${playlist.duration}`}
-          {!xs && playlist.year && ` • ${playlist.year}`}
-        </Typography>
-        <PlaylistOptions playlist={playlist} />
-      </Stack>
-    </Stack>
+          {playlist.year && ` • ${playlist.year}`}
+        </>
+      }
+      // not always square
+      coverSx={{ height: "auto", aspectRatio: "auto" }}
+    >
+      <PlaylistOptions
+        playlist={playlist}
+        genreFilter={genreFilter}
+        actions={actions}
+      />
+      {genreFilter?.chips}
+    </CollectionHead>
   );
 };
 
@@ -161,10 +192,9 @@ const SaveButton = ({ playlist }: { playlist: Playlist }) => {
 
   return (
     <Button
-      fullWidth={xs}
       sx={{ px: 2, gap: 1.5 }}
       variant="translucent"
-      disabled={user?._id == playlist.author?.id}
+      disabled={!!playlist.author?.id && user?._id == playlist.author.id}
       onClick={() => {
         saved
           ? unsaveMutation.mutate(playlist.id)
@@ -177,33 +207,41 @@ const SaveButton = ({ playlist }: { playlist: Playlist }) => {
   );
 };
 
-const EditButton = ({ playlist }: { playlist: Playlist }) => {
+/**
+ * Switches the track list to reordering (each track gets a handle that drags it) and
+ * back.
+ */
+const ReorderButton = ({
+  reordering,
+  onReorder,
+}: {
+  reordering?: boolean;
+  onReorder?: () => void;
+}) => (
+  <Button
+    onClick={onReorder}
+    aria-pressed={!!reordering}
+    sx={{ px: 2, gap: 1.5 }}
+    variant="translucent"
+  >
+    {reordering ? <FontIcon icon="fi-rr-check" /> : <ReorderIcon size={16} />}
+    {reordering ? "Done" : "Reorder"}
+  </Button>
+);
+
+const PlaylistOptions = ({
+  playlist,
+  genreFilter,
+  actions: { onSearch, onDelete, onDetails, reordering, onReorder } = {},
+}: {
+  playlist: Playlist;
+  genreFilter?: GenreFilter;
+  actions?: PlaylistActions;
+}) => {
   const xs = useMediaQuery(theme.breakpoints.only("xs"));
-
-  const editPlaylistMenu = useMenu({ variant: xs ? "sheet" : "popup" });
-
-  return (
-    <>
-      <editPlaylistMenu.Element {...editPlaylistMenu.elementProps}>
-        <PlaylistDetails playlist={playlist} close={editPlaylistMenu.close} />
-      </editPlaylistMenu.Element>
-      <Button
-        onClick={editPlaylistMenu.open}
-        fullWidth={xs}
-        sx={{ px: 2, gap: 1.5 }}
-        variant="translucent"
-      >
-        <FontIcon icon={`fi-rr-edit`} />
-        Edit
-      </Button>
-    </>
-  );
-};
-
-const PlaylistOptions = ({ playlist }: { playlist: Playlist }) => {
-  const xs = useMediaQuery(theme.breakpoints.only("xs"));
-
   const { playQueue, status } = useQueue({
+    // filtered by genre, the tracks it keeps are shuffled
+    tracks: genreFilter?.active ? genreFilter.tracks : undefined,
     queueSource: {
       id: playlist.id,
       title: playlist.title,
@@ -217,7 +255,7 @@ const PlaylistOptions = ({ playlist }: { playlist: Playlist }) => {
   });
 
   const { queueSource, isPlaying, options } = useAppSelector(
-    (state) => state.player
+    (state) => state.player,
   );
 
   const user = useAppSelector((state) => state.user);
@@ -229,15 +267,8 @@ const PlaylistOptions = ({ playlist }: { playlist: Playlist }) => {
     options.shuffle;
 
   return (
-    <Stack
-      direction="row"
-      alignItems="center"
-      justifyContent={{ xs: "center", sm: "inherit" }}
-      gap={2}
-      mt={{ xs: 1, sm: 0 }}
-    >
+    <PillRow align="start" sx={{ mt: { xs: 1, sm: 0 } }}>
       <Button
-        fullWidth={xs}
         sx={{ px: 2, gap: 1.5 }}
         variant="translucent"
         onClick={() => playQueue()}
@@ -252,43 +283,140 @@ const PlaylistOptions = ({ playlist }: { playlist: Playlist }) => {
         Shuffle
       </Button>
       {playlist.userAccess.includes("edit:metadata") ? (
-        <EditButton playlist={playlist} />
+        <>
+          {onReorder && (
+            <ReorderButton reordering={reordering} onReorder={onReorder} />
+          )}
+          {/* phones have it in the ⋮ menu */}
+          {!xs && reordering && onDetails && (
+            <Button
+              sx={{ px: 2, gap: 1.5 }}
+              variant="translucent"
+              onClick={onDetails}
+            >
+              <FontIcon icon="fi-rr-edit" />
+              Name & details
+            </Button>
+          )}
+        </>
       ) : user?.tracksId == playlist.id ? (
-        // Saved Tracks can't be saved: it adds songs instead
+        // Saved Tracks can't be saved: it adds tracks instead
         <AddToSavedTracksButton playlist={playlist} />
       ) : (
         <SaveButton playlist={playlist} />
       )}
+      {genreFilter && (
+        <Button
+          sx={{ px: 2, gap: 1.5 }}
+          variant="translucent"
+          onClick={genreFilter.toggle}
+          aria-pressed={genreFilter.open}
+        >
+          <FontIcon icon={genreFilter.open ? "fi-sr-filter" : "fi-rr-filter"} />
+          Filter
+        </Button>
+      )}
+      {/* phones pull the page down for it (see PullSearchBar) */}
+      {!xs && onSearch && (
+        <Button
+          sx={{ px: 2, gap: 1.5 }}
+          variant="translucent"
+          onClick={onSearch}
+        >
+          <FontIcon icon="fi-rr-search" />
+          Search
+        </Button>
+      )}
+      <ShareButton
+        title={playlist.title}
+        thumbnail={playlist.thumbnails[0]?.url}
+      />
       <CollectionDownloadButton item={playlist} type="playlist" />
-    </Stack>
+      {onDelete && (
+        <Button
+          sx={{ px: 2, gap: 1.5 }}
+          variant="translucent"
+          onClick={onDelete}
+        >
+          <FontIcon icon="fi-rr-trash" />
+          Delete
+        </Button>
+      )}
+    </PillRow>
   );
 };
 
-const PlaylistContent = ({ playlist }: { playlist?: Playlist }) => {
+const PlaylistContent = ({
+  playlist,
+  query,
+  actions,
+}: {
+  playlist?: Playlist;
+  /** searched for in the bar at the top: only the tracks that match are shown */
+  query?: string;
+  actions?: PlaylistActions;
+}) => {
   const xs = useMediaQuery(theme.breakpoints.only("xs"));
 
   const location = useLocation();
   const queryParams = new URLSearchParams(location.search);
 
-  if (!playlist) return <LoadingBubblesPage />;
+  // only Saved Tracks (the liked tracks) is filtered by genre
+  const tracksId = useAppSelector((state) => state.user?.tracksId);
+  const genreFilter = useGenreFilter(playlist);
 
+  // reordering: the tracks have handles that drag them (see ReorderButton)
+  const [reordering, setReordering] = useState(false);
+  const moveMutation = useMoveInPlaylist(playlist?.id || "");
+
+  if (!playlist) return <LoadingBubblesPage />;
+  const canReorder = playlist.userAccess.includes("edit:tracks");
+
+  const filterable = !!tracksId && tracksId == playlist.id;
   const title = queryParams.get("title") || playlist.title;
 
   const compressed =
     playlist.compressed || queryParams.get("compressed") === "true";
 
+  const listed = filterable ? genreFilter.tracks : playlist.tracks;
+  const results = searchedTracks(listed, query);
+
   return (
     <DelayFade
       in={Boolean(playlist)}
       sx={{
-        pt: xs && compressed ? "calc(48px + env(safe-area-inset-top))" : 0,
+        pt:
+          xs && compressed
+            ? results
+              ? PULL_SEARCH_PT
+              : "calc(48px + env(safe-area-inset-top))"
+            : 0,
+        // few results do not shrink the page, which would move it under the finger
+        minHeight: results ? "150vh" : undefined,
 
         display: "flex",
         flexDirection: "column",
         gap: 5,
       }}
     >
-      {!compressed && <PlaylistHead playlist={playlist} />}
+      {!compressed && (
+        <PlaylistHead
+          playlist={playlist}
+          genreFilter={filterable ? genreFilter : undefined}
+          // Saved Tracks is never deleted
+          actions={
+            filterable
+              ? { onSearch: actions?.onSearch }
+              : {
+                  ...actions,
+                  reordering: canReorder && reordering,
+                  onReorder: canReorder
+                    ? () => setReordering((r) => !r)
+                    : undefined,
+                }
+          }
+        />
+      )}
       {!xs && compressed && (
         <Typography
           fontSize={{ xs: 24, sm: 32 }}
@@ -309,6 +437,10 @@ const PlaylistContent = ({ playlist }: { playlist?: Playlist }) => {
           {title || playlist.title}
         </Typography>
       )}
+      {playlist.radio?.mainstream && (
+        <MainstreamMeter mainstream={playlist.radio.mainstream} />
+      )}
+      {results?.length === 0 && <NoTracksMatch query={query || ""} />}
       <TracksList
         queueSource={{
           id: playlist.id,
@@ -318,9 +450,22 @@ const PlaylistContent = ({ playlist }: { playlist?: Playlist }) => {
           ...(playlist.radio && { label: "Radio" }),
         }}
         variant="playlist"
-        tracks={playlist.tracks}
+        tracks={results || listed}
+        // filtered by genre, the tracks it keeps are the queue
+        localQueue={filterable && genreFilter.active ? listed : undefined}
+        onMove={
+          // results are not where the tracks are in the playlist
+          canReorder && reordering && !filterable && !results
+            ? (from, to) =>
+                moveMutation.mutate({
+                  trackId: playlist.tracks[from].id,
+                  from,
+                  to,
+                })
+            : undefined
+        }
         sx={{
-          mt: { xs: -5, sm: "inherit" },
+          mt: { xs: results && compressed ? 0 : -5, sm: "inherit" },
         }}
       />
     </DelayFade>
@@ -335,16 +480,21 @@ export const PlaylistPage = () => {
 
   const editPlaylistMenu = useMenu({ variant: xs ? "sheet" : "popup" });
   const deletePlaylistMenu = useMenu({ variant: xs ? "sheet" : "popup" });
-  const addSongsMenu = useMenu({ variant: xs ? "sheet" : "popup" });
+  const addTracksMenu = useMenu({ variant: xs ? "sheet" : "popup" });
   const searchMenu = useMenu({ variant: xs ? "sheet" : "popup" });
 
   const { playlistId } = useParams();
   if (!playlistId) return;
+  const pullSearch = usePullSearch(playlistId);
 
   const { data: playlist, isError } = usePlaylist(playlistId);
+  // some of YouTube's playlists come without an author
+  const playlistSub = playlist?.author?.name
+    ? `Playlist • ${playlist.author.name}`
+    : "Playlist";
   useLeaveOnError(isError, "Couldn't load this playlist");
 
-  // downloaded: its download follows the playlist as loaded now (songs come and go)
+  // downloaded: its download follows the playlist as loaded now (tracks come and go)
   useEffect(() => {
     if (playlist && !isOffline()) syncCollection(playlist, "playlist");
   }, [playlist]);
@@ -360,7 +510,7 @@ export const PlaylistPage = () => {
 
   const navigate = useAppNavigate();
 
-  // Saved Tracks can't be saved: it adds songs instead
+  // Saved Tracks can't be saved: it adds tracks instead
   const isSavedTracks = !!user?.tracksId && user.tracksId == playlistId;
 
   return (
@@ -374,13 +524,13 @@ export const PlaylistPage = () => {
         <PlaylistDetails playlist={playlist} close={editPlaylistMenu.close} />
       </editPlaylistMenu.Element>
       {isSavedTracks && playlist && (
-        <AddToSavedTracksDrawer playlist={playlist} menu={addSongsMenu} />
+        <AddToSavedTracksDrawer playlist={playlist} menu={addTracksMenu} />
       )}
       {playlist && (
         <TrackSearchDrawer
           menu={searchMenu}
           head={queryParams.get("title") || playlist.title}
-          sub={`Playlist • ${playlist.author?.name}`}
+          sub={playlistSub}
           thumbnail={playlist.thumbnails[playlist.thumbnails.length - 1]?.url}
           tracks={playlist.tracks}
           queueSource={{
@@ -420,7 +570,12 @@ export const PlaylistPage = () => {
               gap: 1,
             }}
           >
-            <Button sx={{ ml: "auto" }} color="primary" variant="translucent">
+            <Button
+              sx={{ ml: "auto" }}
+              color="primary"
+              variant="translucent"
+              onClick={deletePlaylistMenu.close}
+            >
               Cancel
             </Button>
             <Button
@@ -439,8 +594,8 @@ export const PlaylistPage = () => {
         <MobileHeader
           head={queryParams.get("title") || playlist?.title || ""}
           fadeTrigger={{
-            y: 1,
-            fadeHeadY: !compressed ? 280 : undefined,
+            y: !compressed ? window.innerHeight * 0.3 : 1,
+            fadeHeadY: !compressed ? window.innerHeight * 0.3 : undefined,
           }}
           options={
             !compressed
@@ -448,7 +603,7 @@ export const PlaylistPage = () => {
                   headerOptions: {
                     type: "playlist",
                     head: playlist?.title,
-                    sub: `Playlist • ${playlist?.author?.name}`,
+                    sub: playlistSub,
                     thumbnail: playlist?.thumbnails[0].url,
                   },
                   items: [
@@ -460,13 +615,15 @@ export const PlaylistPage = () => {
                     isSavedTracks
                       ? {
                           icon: "fi-rr-plus",
-                          title: "Add songs",
-                          onClick: addSongsMenu.open,
+                          title: "Add tracks",
+                          onClick: addTracksMenu.open,
                         }
                       : {
                           icon: saved ? "zi-saved-solid" : "zi-save",
                           title: saved ? "Remove from Saved" : "Add to Saved",
-                          disabled: user?._id == playlist?.author.id,
+                          disabled:
+                            !!playlist?.author?.id &&
+                            user?._id == playlist.author.id,
                           onClick: saved
                             ? () => unsaveMutation.mutate(playlistId)
                             : () => savePlaylistMutation.mutate(playlist),
@@ -484,9 +641,9 @@ export const PlaylistPage = () => {
                       playlist?.userAccess.includes("edit:metadata") || false,
                       {
                         icon: "fi-rr-edit",
-                        title: "Edit",
+                        title: "Name & details",
                         onClick: editPlaylistMenu.open,
-                      }
+                      },
                     ),
                     ...insertIf(
                       playlist?.userAccess.includes("delete") || false,
@@ -494,7 +651,7 @@ export const PlaylistPage = () => {
                         icon: "fi-rr-trash",
                         title: "Delete",
                         onClick: deletePlaylistMenu.open,
-                      }
+                      },
                     ),
                   ],
                 }
@@ -507,7 +664,25 @@ export const PlaylistPage = () => {
           }}
         />
       )}
-      <PlaylistContent playlist={playlist} />
+      {xs && playlist && (
+        <PullSearchBar
+          search={pullSearch}
+          headerFadeY={!compressed ? window.innerHeight * 0.3 : 1}
+        />
+      )}
+      <PlaylistContent
+        playlist={playlist}
+        query={xs ? pullSearch.query : undefined}
+        actions={{
+          onSearch: searchMenu.open,
+          onDelete: playlist?.userAccess.includes("delete")
+            ? deletePlaylistMenu.open
+            : undefined,
+          onDetails: playlist?.userAccess.includes("edit:metadata")
+            ? editPlaylistMenu.open
+            : undefined,
+        }}
+      />
     </Content>
   );
 };

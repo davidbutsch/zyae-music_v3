@@ -8,7 +8,6 @@ import {
   useMediaQuery,
 } from "@mui/material";
 
-import { useScroll } from "@/hooks";
 import { theme } from "@/styles";
 import { useState } from "react";
 import { chooseGuestHomeAccent } from "../helpers";
@@ -18,8 +17,6 @@ export const GuestHome = () => {
   const xs = useMediaQuery(theme.breakpoints.only("xs"));
 
   const [accent] = useState(chooseGuestHomeAccent());
-
-  const { y } = useScroll();
 
   return (
     <Stack direction={xs ? "column" : "row"} gap={5}>
@@ -78,7 +75,7 @@ export const GuestHome = () => {
             to={""}
             onClick={signInWithGoogle}
           >
-            Log in
+            Get started
           </LinkButton>
 
           <LinkButton
@@ -104,19 +101,30 @@ export const GuestHome = () => {
         </Stack>
       </Stack>
       {xs ? (
-        <ProgressiveImage
-          src={accent.gridImageUrl}
-          width="90vw"
+        // A pinned backdrop, positioned by CSS alone: the browser composites it,
+        // so scrolling and iOS overscroll bounce never make it lag or jump.
+        <Box
+          aria-hidden
           sx={{
             position: "fixed",
-            top: `${-y}px`,
-            left: "50%",
-            width: "125vw",
-            transform: "translateX(-50%) rotate(15deg)",
-            mask: "linear-gradient(135deg, transparent 10%, rgba(0, 0, 0, 1))",
+            inset: 0,
+            overflow: "hidden",
+            pointerEvents: "none",
             zIndex: -1,
           }}
-        />
+        >
+          <ProgressiveImage
+            src={accent.gridImageUrl}
+            sx={{
+              position: "absolute",
+              top: 0,
+              left: "50%",
+              width: "125vw",
+              transform: "translateX(-50%) rotate(15deg)",
+              mask: "linear-gradient(135deg, transparent 10%, rgba(0, 0, 0, 1))",
+            }}
+          />
+        </Box>
       ) : (
         <Box position="relative" width="40%" height="60vh">
           <ProgressiveImage

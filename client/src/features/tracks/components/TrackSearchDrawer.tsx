@@ -11,8 +11,8 @@ import { useAppSelector } from "@/hooks";
 
 import { Track } from "../types";
 
-/** The songs whose title, artists or album hold every word of the query. */
-const matching = (tracks: Track[], query: string) => {
+/** The tracks whose title, artists or album hold every word of the query. */
+export const matching = (tracks: Track[], query: string) => {
   const words = query.toLowerCase().split(/\s+/).filter(Boolean);
   if (!words.length) return tracks;
   return tracks.filter((track) => {
@@ -28,8 +28,8 @@ const matching = (tracks: Track[], query: string) => {
 };
 
 /**
- * The drawer for searching a playlist's or album's songs: its cover and name at the
- * top, then a search field and the songs that match. Tapping one plays it, with the
+ * The drawer for searching a playlist's or album's tracks: its cover and name at the
+ * top, then a search field and the tracks that match. Tapping one plays it, with the
  * playlist or album going on after it. Open it with the menu passed in (from useMenu).
  */
 export const TrackSearchDrawer = ({
@@ -43,7 +43,7 @@ export const TrackSearchDrawer = ({
   menu: ReturnType<typeof useMenu>;
   head: string;
   sub?: string;
-  /** the cover; also stands in for songs without art of their own (an album's) */
+  /** the cover; also stands in for tracks without art of their own (an album's) */
   thumbnail?: string;
   tracks: Track[];
   queueSource: QueueSource;
@@ -88,7 +88,7 @@ export const TrackSearchDrawer = ({
           <FontIcon icon="fi-rr-search" size={16} sx={{ opacity: 0.6 }} />
           <InputBase
             fullWidth
-            placeholder="Search songs"
+            placeholder="Search tracks"
             value={query}
             onChange={(e) => setQuery(e.target.value)}
             sx={{ fontSize: 16 }}
@@ -116,7 +116,7 @@ export const TrackSearchDrawer = ({
           ))
         ) : (
           <Typography sx={{ px: "20px", py: 3, opacity: 0.6 }}>
-            No songs match "{query}"
+            No tracks match "{query}"
           </Typography>
         )}
       </Box>
@@ -166,7 +166,10 @@ const ResultRow = ({
             src={thumbnail}
             height={44}
             sx={{
+              // a square box: a video's wide picture is shrunk to fit inside it
+              width: 44,
               minWidth: 44,
+              objectFit: "contain",
               borderRadius: "4px",
               ...(active && { filter: "brightness(50%)" }),
             }}

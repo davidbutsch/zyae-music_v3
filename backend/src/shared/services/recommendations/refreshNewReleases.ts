@@ -1,6 +1,15 @@
 import { AlbumCard, ReleasesMixSlot, TasteProfile, Track } from "@/types";
 import { PlaylistModel, TasteProfileModel } from "@/models";
-import { ReleaseArtist, renderNewReleasesCover, saveCover } from "../covers";
+import {
+  NEW_RELEASES_BANNER_VERSION,
+  NEW_RELEASES_COVER_VERSION,
+  ReleaseArtist,
+  bannerVersion,
+  renderNewReleasesBanner,
+  renderNewReleasesCover,
+  saveBanner,
+  saveCover,
+} from "../covers";
 import { getArtistInfo, getReleaseTracks } from "./ytSources";
 
 import { Logger } from "@/loaders";
@@ -11,9 +20,9 @@ import { createPlaylist } from "../playlists";
 import { getColors } from "../getColors";
 
 const MIX_LENGTH = 50;
-/** songs taken from each release, its most played first */
-const SONGS_PER_ALBUM = 3;
-const SONGS_PER_SINGLE = 2;
+/** tracks taken from each release, its most played first */
+const TRACKS_PER_ALBUM = 3;
+const TRACKS_PER_SINGLE = 2;
 /** names shown under the mix's cover */
 const ARTISTS_SHOWN = 4;
 
@@ -23,7 +32,7 @@ const refreshing = new Set<string>();
 
 /**
  * Makes the New Releases mix from the user's new releases (newest first): the most
- * played songs of each, taken in turn from each release, so the newest come first
+ * played tracks of each, taken in turn from each release, so the newest come first
  * and no release takes over. Its cover shows the releases' artists. The mix keeps
  * its playlist, and is only remade when the releases change.
  */
@@ -41,33 +50,40 @@ export const refreshReleasesMix = async (
       await TasteProfileModel.findOne({ userId }, { releasesMix: 1 }).lean()
     )?.releasesMix;
     const releaseIds = releases.map((release) => release.card.id);
+    const coverKey = `${NEW_RELEASES_COVER_VERSION}|${releaseIds.join()}`;
     const playlist = current && (await PlaylistModel.findById(current.playlistId));
-    if (playlist && current?.active && current.releaseIds.join() == releaseIds.join())
+    if (
+      playlist &&
+      current?.active &&
+      current.releaseIds.join() == releaseIds.join() &&
+      bannerVersion(playlist.banner) == NEW_RELEASES_BANNER_VERSION &&
+      playlist.cover?.key == coverKey
+    )
       return;
 
-    // songs, a few from each release in turn
+    // tracks, a few from each release in turn
     const lists: Track[][] = [];
     for (const release of releases)
       lists.push(
         (await getReleaseTracks(release.card.id)).slice(
           0,
-          release.card.type == "Single" ? SONGS_PER_SINGLE : SONGS_PER_ALBUM
+          release.card.type == "Single" ? TRACKS_PER_SINGLE : TRACKS_PER_ALBUM
         )
       );
-    // a song out as a single and on an album (each with its own id) counts once
-    const song = (track: Track) =>
+    // a track out as a single and on an album (each with its own id) counts once
+    const releaseKey = (track: Track) =>
       `${track.title.toLowerCase().replace(/[’‘]/g, "'").replace(/\s*[([].*$/, "")}|${artistKey(track)}`;
     const tracks: Track[] = [];
     const seen = new Set<string>();
-    for (let round = 0; round < SONGS_PER_ALBUM; round++)
+    for (let round = 0; round < TRACKS_PER_ALBUM; round++)
       for (const list of lists) {
         const track = list[round];
-        if (!track || seen.has(track.id) || seen.has(song(track))) continue;
+        if (!track || seen.has(track.id) || seen.has(releaseKey(track))) continue;
         if (tracks.length >= MIX_LENGTH) break;
-        seen.add(track.id).add(song(track));
+        seen.add(track.id).add(releaseKey(track));
         tracks.push(track);
       }
-    // no artist twice in a row where that can be avoided: a song right after one by
+    // no artist twice in a row where that can be avoided: a track right after one by
     // the same artist swaps with the next one by someone else
     for (let i = 1; i < tracks.length; i++) {
       if (artistKey(tracks[i]) !== artistKey(tracks[i - 1])) continue;
@@ -107,7 +123,7 @@ export const refreshReleasesMix = async (
       artist.photo = (await getArtistInfo(artist.id))?.thumbnails.at(-1)?.url;
 
     const names = artists.slice(0, ARTISTS_SHOWN).map((artist) => artist.name);
-    const description = `New songs from ${names.slice(0, 3).join(", ")} and more. Changes as they release.`;
+    const description = `New tracks from ${names.slice(0, 3).join(", ")} and more. Updated every Friday.`;
 
     const mix =
       playlist ||
@@ -121,7 +137,7 @@ export const refreshReleasesMix = async (
     mix.description = description;
     mix.tracks = tracks;
     mix.trackCount = tracks.length;
-    mix.cover = { kind: "newReleases", key: releaseIds.join() };
+    mix.cover = { kind: "newReleases", key: coverKey };
 
     try {
       const png = await renderNewReleasesCover(artists, mix.id);
@@ -129,6 +145,15 @@ export const refreshReleasesMix = async (
       mix.palette = await getColors(`data:image/png;base64,${png.toString("base64")}`);
     } catch (err) {
       Logger.error(`Cover for New Releases ${mix.id} failed: ${err}`);
+    }
+    try {
+      mix.banner = await saveBanner(
+        mix.id,
+        await renderNewReleasesBanner(artists, mix.id),
+        NEW_RELEASES_BANNER_VERSION
+      );
+    } catch (err) {
+      Logger.error(`Banner for New Releases ${mix.id} failed: ${err}`);
     }
     await mix.save();
 
@@ -145,6 +170,25 @@ export const refreshReleasesMix = async (
     refreshing.delete(key);
   }
 };
+
+/**
+ * Music comes out on Fridays (at midnight, local time, around the world): new releases
+ * are looked up once a week, after the last of them is out in the US. This is the last
+ * such Friday's moment (09:00 UTC, before the nightly rebuild at 10:00).
+ */
+export const lastReleaseDay = (now = new Date()) => {
+  const FRIDAY = 5;
+  const at = new Date(now);
+  at.setUTCHours(9, 0, 0, 0);
+  at.setUTCDate(at.getUTCDate() - ((at.getUTCDay() - FRIDAY + 7) % 7));
+  // a Friday before 09:00: last week's
+  if (at > now) at.setUTCDate(at.getUTCDate() - 7);
+  return at;
+};
+
+/** The user's new releases have not been looked up since the last release day. */
+export const newReleasesDue = (profile: Pick<TasteProfile, "feed">) =>
+  !profile.feed || new Date(profile.feed.builtAt) < lastReleaseDay();
 
 /**
  * Looks up the user's new releases, keeps them as the home feed's "New releases for

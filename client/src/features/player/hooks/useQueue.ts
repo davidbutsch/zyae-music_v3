@@ -1,13 +1,15 @@
 import { Track, getTrackQueue } from "@/features/tracks";
 import {
   setActiveQueueIndex,
+  setPlayback,
   setQueue,
   setQueueSource,
-  setShuffle,
+  setShuffleOption,
 } from "@/stores";
 import { useCallback, useState } from "react";
 
 import { QueueSource } from "..";
+import { openPlayer } from "../openPlayer";
 import { useAppDispatch, useAppSelector } from "@/hooks";
 import { markItemPlayed } from "@/features/saved/api/markItemPlayed";
 import {
@@ -18,8 +20,8 @@ import {
 } from "@/features/offline";
 
 /**
- * The queue without a server: the downloaded album's or playlist's songs, or the
- * song alone.
+ * The queue without a server: the downloaded album's or playlist's tracks, or the
+ * track alone.
  */
 const offlineQueue = (queueSource?: QueueSource, track?: Track): Track[] => {
   const collection = queueSource?.id ? offlineCollection(queueSource.id) : null;
@@ -28,21 +30,28 @@ const offlineQueue = (queueSource?: QueueSource, track?: Track): Track[] => {
 };
 
 // BUG different components (such as TracksList and ResultRow) which both call this hook create seperate hook instances.
-// this means that playing a song in one component and then switching to a previously played song in another component
-// will not actually switch the songs playing (because that component is not aware that other songs have been played
+// this means that playing a track in one component and then switching to a previously played track in another component
+// will not actually switch the tracks playing (because that component is not aware that other tracks have been played
 // (it only has access to its own state(because its a seperate instance)))
 
 type useQueueProps = {
   queueSource?: QueueSource;
   options?: { shuffle?: Boolean; fixedIndex?: boolean };
-  /** the queue itself (such as the downloaded songs): the server is not asked for one */
+  /** the queue itself (such as the downloaded tracks): the server is not asked for one */
   tracks?: Track[];
+  /**
+   * Playing the track that is already playing opens the player instead (on phones;
+   * resumed if paused). Off where playing it means starting something new from it,
+   * such as a radio from its seed.
+   */
+  openIfPlaying?: boolean;
 };
 
 export const useQueue = ({
   queueSource,
   options,
   tracks,
+  openIfPlaying = true,
 }: useQueueProps = {}) => {
   if (!options) {
     options = {
@@ -53,6 +62,10 @@ export const useQueue = ({
 
   const dispatch = useAppDispatch();
   const signedIn = useAppSelector((state) => Boolean(state.user));
+  const currentId = useAppSelector(
+    (state) => state.player.queue[state.player.activeQueueIndex]?.id
+  );
+  const isPlaying = useAppSelector((state) => state.player.isPlaying);
 
   // all this is a temporary solution (force state update)
   const [, updateState] = useState();
@@ -65,8 +78,13 @@ export const useQueue = ({
   // `source` overrides the hook's queueSource (known only once a radio is made)
   const playQueue = async (track?: Track, source: QueueSource | undefined = queueSource) => {
     const queueSource = source;
+    if (openIfPlaying && track && currentId && track.id == currentId) {
+      if (!isPlaying) dispatch(setPlayback(true));
+      openPlayer();
+      return;
+    }
     await offlineReady;
-    // offline, only downloaded songs play
+    // offline, only downloaded tracks play
     if (track && isOffline() && !isDownloaded(track.id)) return;
     setStatus("loading");
     if (track) {
@@ -97,8 +115,8 @@ export const useQueue = ({
     }
     // suggestions are shuffled; a list given here plays in its order, like a playlist
     if ((!queueSource?.type && !tracks) || options?.shuffle)
-      dispatch(setShuffle(true));
-    else dispatch(setShuffle(false));
+      dispatch(setShuffleOption(true));
+    else dispatch(setShuffleOption(false));
 
     const index = queue.findIndex((queueTrack) => queueTrack.id == track?.id);
     dispatch(

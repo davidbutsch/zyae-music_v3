@@ -32,12 +32,13 @@ export const playlistSchema = new Schema<PlaylistSchema, PlaylistModel>({
   trackCount: reqNum,
   duration: reqString,
   thumbnails: [thumbnailSchema],
+  banner: String,
   tracks: [trackSchema],
   compressed: Boolean,
   permissions: accessControlListSchema,
   cover: new Schema<NonNullable<PlaylistSchema["cover"]>>(
     {
-      kind: { type: String, enum: ["tracks", "mix", "radio", "newReleases", "gradient", "discover"], required: true },
+      kind: { type: String, enum: ["tracks", "mix", "radio", "newReleases", "gradient", "discover", "mood"], required: true },
       key: String,
     },
     { _id: false }
@@ -48,12 +49,14 @@ export const playlistSchema = new Schema<PlaylistSchema, PlaylistModel>({
       userId: { type: String, default: null },
       builtAt: Date,
       usedAt: Date,
+      version: Number,
+      mainstream: Schema.Types.Mixed,
     },
     { _id: false }
   ),
 });
 
-// a user's radio for a song is found by the two
+// a user's radio for a track is found by the two
 playlistSchema.index(
   { "radio.userId": 1, "radio.seedId": 1 },
   { partialFilterExpression: { radio: { $exists: true } } }

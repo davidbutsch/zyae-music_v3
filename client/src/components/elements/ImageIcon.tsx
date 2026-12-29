@@ -10,8 +10,10 @@ const StyledIcon = styled(Icon)(({ size }: StyledIconProps) => {
   return {
     "> img": {
       display: "block",
-      aspectRatio: "1 / 1",
+      // its own proportions (a square box stretches the logo, which is taller)
+      width: "auto",
       height: size,
+      margin: "0 auto",
     },
     overflow: "visible",
     textAlign: "center",

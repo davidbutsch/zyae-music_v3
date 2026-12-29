@@ -4,11 +4,11 @@ import type { Playlist } from "@/features/playlists";
 import type { Track } from "@/features/tracks";
 import type { Thumbnail } from "@/types";
 
-// Downloads live in IndexedDB on this device: a song's audio (a Blob, which the
+// Downloads live in IndexedDB on this device: a track's audio (a Blob, which the
 // browser keeps on disk), what is known about it, and the albums and playlists
 // downloaded whole.
 
-/** why a song is on the device: downloaded by itself ("track"), or with these albums and playlists (their ids) */
+/** why a track is on the device: downloaded by itself ("track"), or with these albums and playlists (their ids) */
 export type OfflineSource = "track" | string;
 
 export type OfflineTrack = {

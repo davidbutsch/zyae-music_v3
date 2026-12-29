@@ -14,16 +14,16 @@ import {
 } from "./db";
 import { isNetworkError, isOffline, setOffline, subscribeNetwork } from "./network";
 
-// Downloading songs for offline use. What is wanted is written down first (a song's
-// record, an album's or playlist's record); the audio follows, a couple of songs at a
+// Downloading tracks for offline use. What is wanted is written down first (a track's
+// record, an album's or playlist's record); the audio follows, a couple of tracks at a
 // time. Whatever is still missing is picked up again when the app opens, comes back
 // to the foreground or back online: iOS does not let a web app download in the
 // background, so a long playlist may take a few visits.
 //
-// A song is kept while anything wants it: itself, or any album or playlist it is in.
+// A track is kept while anything wants it: itself, or any album or playlist it is in.
 
 const AT_ONCE = 2;
-/** tries for one song, a few seconds apart (the server may still be fetching it) */
+/** tries for one track, a few seconds apart (the server may still be fetching it) */
 const TRIES = 3;
 const ARTWORK_CACHE = "zm-artwork";
 
@@ -55,10 +55,10 @@ export const downloadsVersion = () => version;
 export const trackStatus = (trackId: string): DownloadStatus | null =>
   tracks.get(trackId)?.hasAudio ? "downloaded" : status.get(trackId) || null;
 
-/** a song that can play offline (known once offlineReady has settled) */
+/** a track that can play offline (known once offlineReady has settled) */
 export const isDownloaded = (trackId: string) => !!tracks.get(trackId)?.hasAudio;
 
-/** the song itself was downloaded (not only as part of an album or playlist) */
+/** the track itself was downloaded (not only as part of an album or playlist) */
 export const isTrackDownloaded = (trackId: string) =>
   !!tracks.get(trackId)?.sources.includes("track");
 
@@ -74,7 +74,7 @@ export const collectionProgress = (id: string) => {
   return { done, failed, total: collection.trackIds.length };
 };
 
-/** the downloaded songs, newest first */
+/** the downloaded tracks, newest first */
 export const downloadedTracks = () =>
   [...tracks.values()]
     .filter((record) => record.hasAudio)
@@ -85,13 +85,13 @@ export const downloadedTracks = () =>
 export const downloadedCollections = () =>
   [...collections.values()].sort((a, b) => b.addedAt - a.addedAt);
 
-/** bytes taken by downloaded songs */
+/** bytes taken by downloaded tracks */
 export const downloadsSize = () =>
   [...tracks.values()].reduce((total, record) => total + (record.size || 0), 0);
 
 export const offlineLyrics = (trackId: string) => tracks.get(trackId)?.lyrics;
 
-/** a URL the audio element can play the downloaded song from (revoke it when done) */
+/** a URL the audio element can play the downloaded track from (revoke it when done) */
 export const offlineAudioUrl = async (trackId: string) => {
   await offlineReady;
   if (!isDownloaded(trackId)) return null;
@@ -113,7 +113,7 @@ const keepArtwork = async (urls: string[]) => {
       if (response.ok || response.type == "opaque") await cache.put(url, response);
     }
   } catch {
-    // artwork is a nicety: the song still plays without it
+    // artwork is a nicety: the track still plays without it
   }
 };
 
@@ -229,7 +229,7 @@ document.addEventListener("visibilitychange", () => {
 /** asks the browser not to clear the downloads when the device runs low on space */
 const persist = () => navigator.storage?.persist?.().catch(() => {});
 
-/** wants the song for this source; queues its download if it needs one */
+/** wants the track for this source; queues its download if it needs one */
 const want = async (track: Track, source: OfflineSource) => {
   const record: OfflineTrack = tracks.get(track.id) || {
     id: track.id,
@@ -245,7 +245,7 @@ const want = async (track: Track, source: OfflineSource) => {
   enqueue(track.id);
 };
 
-/** stops wanting the song for this source; with nothing left wanting it, it goes */
+/** stops wanting the track for this source; with nothing left wanting it, it goes */
 const unwant = async (trackId: string, source: OfflineSource) => {
   const record = tracks.get(trackId);
   if (!record) return;
@@ -295,7 +295,7 @@ const describe = (
 
 /**
  * Keeps the album's or playlist's record up to date with its page (a playlist gains
- * and loses songs): new songs are downloaded, songs taken out of it are let go.
+ * and loses tracks): new tracks are downloaded, tracks taken out of it are let go.
  */
 const store = async (item: Album | Playlist, type: OfflineCollection["type"]) => {
   const old = collections.get(item.id);
@@ -306,7 +306,7 @@ const store = async (item: Album | Playlist, type: OfflineCollection["type"]) =>
   collections.set(item.id, collection);
   await put("collections", collection);
 
-  // songs YouTube Music no longer plays are left out
+  // tracks YouTube Music no longer plays are left out
   for (const track of item.tracks)
     if (track.isAvailable !== false) await want(track, item.id);
   for (const trackId of old?.trackIds || [])

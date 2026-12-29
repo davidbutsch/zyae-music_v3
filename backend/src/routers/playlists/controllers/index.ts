@@ -5,3 +5,4 @@ export * from "./removeFromPlaylist";
 export * from "./createNewPlaylist";
 export * from "./updatePlaylist";
 export * from "./deletePlaylist";
+export * from "./moveInPlaylist";

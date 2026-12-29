@@ -19,8 +19,8 @@ const artistIds = (items: any[] = []) =>
 
 /**
  * Notes, for each genre, the artists on its YouTube Music page and how often they turn
- * up there (its songs, music videos and albums, and the songs of its featured
- * playlists). A song's genre is then its artist's: YouTube Music gives songs none.
+ * up there (its tracks, music videos and albums, and the tracks of its featured
+ * playlists). A track's genre is then its artist's: YouTube Music gives tracks none.
  */
 export const refreshGenreArtists = async () => {
   const process = "job#RefreshGenreArtists";

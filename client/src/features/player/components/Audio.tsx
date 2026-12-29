@@ -1,5 +1,6 @@
 import { useAppDispatch, useAppSelector } from "@/hooks";
 import {
+  clearCued,
   saveTime,
   savedQueue,
   savedTime,
@@ -24,7 +25,7 @@ import {
 const mediaSrc = (trackId: string) => `${env.API_URL}/tracks/${trackId}/media`;
 
 // same test the player uses to decide between artwork and video
-const isVideoTrack = (track: Track) =>
+export const isVideoTrack = (track: Track) =>
   parseInt(track.thumbnails[0].height) / parseInt(track.thumbnails[0].width) !==
   1;
 
@@ -46,9 +47,9 @@ let prefetched: { trackId: string; url: string } | null = null;
 // the in-memory copy the audio element is playing, freed once it moves on
 let playingBlobUrl: string | null = null;
 
-// Downloaded songs play from the device: from a URL to their stored audio, made when
-// needed (and freed like the prefetched ones). Which songs are downloaded is known once
-// the downloads have loaded; until then every song is looked up first.
+// Downloaded tracks play from the device: from a URL to their stored audio, made when
+// needed (and freed like the prefetched ones). Which tracks are downloaded is known once
+// the downloads have loaded; until then every track is looked up first.
 let downloadsKnown = false;
 offlineReady.then(() => (downloadsKnown = true));
 /** whether the track's source has to be looked up on the device first */
@@ -63,24 +64,40 @@ const keepPrefetched = (trackId: string, url: string) => {
 const seconds = (duration?: string) =>
   (duration || "0").split(":").reduce((total, part) => total * 60 + +part, 0);
 
+// Where the restored track should start, until it really plays from there. Kept on
+// the element (data-start-at) so the slider can show it before the track has loaded,
+// and drop it when the user seeks elsewhere first.
+// It belongs to one track (data-start-for): moving to another one drops it.
+export const pendingStart = (audio: HTMLAudioElement) =>
+  audio.dataset.startAt && audio.dataset.startFor === audio.dataset.trackId
+    ? Number(audio.dataset.startAt)
+    : null;
+const setPendingStart = (audio: HTMLAudioElement, time: number | null) => {
+  if (time && time > 0 && audio.dataset.trackId) {
+    audio.dataset.startAt = String(time);
+    audio.dataset.startFor = audio.dataset.trackId;
+  } else {
+    delete audio.dataset.startAt;
+    delete audio.dataset.startFor;
+  }
+};
+
 /** Points the audio element at a track; which one is kept in data-track-id. */
 const setSource = (
   audio: HTMLAudioElement,
   track: Track,
-  options: { startAt?: number; url?: string | null } = {}
+  options: { url?: string | null } = {}
 ) => {
-  // a downloaded song's stored audio, or the next track downloaded ahead
+  // a downloaded track's stored audio, or the next track downloaded ahead
   let fromMemory = options.url || null;
   if (!fromMemory && prefetched?.trackId === track.id) {
     fromMemory = prefetched.url;
     prefetched = null;
   }
 
-  // `#t=` makes the browser itself start there: Safari ignores a jump made
-  // from code before the song has loaded
-  audio.src =
-    (fromMemory || mediaSrc(track.id)) +
-    (options.startAt ? `#t=${options.startAt}` : "");
+  // No `#t=` start fragment: iOS Safari then reports that position as currentTime
+  // but plays from the beginning. The jump is made from code (see pendingStart).
+  audio.src = fromMemory || mediaSrc(track.id);
   audio.dataset.trackId = track.id;
 
   if (playingBlobUrl && playingBlobUrl !== fromMemory)
@@ -160,7 +177,7 @@ const trackListening = (audio: HTMLAudioElement) => {
 // Starts the next track from inside the audio element's own event handler. iOS only
 // lets a locked phone (or a backgrounded PWA) keep playing if the next source is
 // set and play() is called right away; going through a React render (and the old
-// setTimeout) happens too late, so the queue used to stop at the end of the song.
+// setTimeout) happens too late, so the queue used to stop at the end of the track.
 const playNext = (audio: HTMLAudioElement) => {
   const { queue, activeQueueIndex } = store.getState().player;
   const next = queue[activeQueueIndex + 1];
@@ -197,13 +214,10 @@ export const Audio = () => {
   const playing = queue[activeQueueIndex];
   const next = queue[activeQueueIndex + 1];
 
-  // the song left playing last time comes back paused, where it was left
+  // the track left playing last time comes back paused, where it was left
   const restoring = useRef(!!savedQueue);
-  // where the restored song should start, until it has started playing: saving
-  // the position before then would save 0 over it
-  const pendingSeek = useRef<number | null>(null);
 
-  // remember where in the song it is: every few seconds, and when the app is left
+  // remember where in the track it is: every few seconds, and when the app is left
   useEffect(() => {
     const audio = audioRef.current;
     if (!audio) return;
@@ -212,7 +226,8 @@ export const Audio = () => {
     const save = () => {
       const { queue, activeQueueIndex } = store.getState().player;
       const track = queue[activeQueueIndex];
-      if (pendingSeek.current !== null) return;
+      // not there yet: saving now would save 0 over where it was left
+      if (pendingStart(audio) !== null) return;
       if (track && audio.dataset.trackId === track.id)
         saveTime(track.id, audio.currentTime);
     };
@@ -241,20 +256,35 @@ export const Audio = () => {
   // a track is left to end, iOS sees nothing playing and suspends a locked (or
   // backgrounded) page right after the `ended` event: the next track is started but
   // never loads, and stays silent. A skip while the sound still plays works, so the
-  // player skips itself. timeupdate comes every ~250 ms, so the window is wider.
+  // player skips itself. timeupdate only comes every ~250 ms, so once the end is
+  // near a timer is set for the exact moment (the page still runs: it is playing).
+  // The margin can be tried out on the phone without a rebuild:
+  //   localStorage.earlySkipSeconds = "0.2"   (then reload)
   useEffect(() => {
     const audio = audioRef.current;
     if (!audio) return;
 
-    const EARLY_SECONDS = 0.8;
-    const onTimeUpdate = () => {
-      if (audio.paused || !Number.isFinite(audio.duration)) return;
-      if (audio.duration - audio.currentTime > EARLY_SECONDS) return;
+    const override = Number(localStorage.getItem("earlySkipSeconds"));
+    const EARLY_SECONDS = override > 0 ? override : 0.1;
+    // how far ahead of that the timer is set (a few timeupdates' worth)
+    const ARM_SECONDS = 1.5;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    let armedFor: string | undefined;
+
+    const remaining = () => audio.duration - audio.currentTime;
+    const canSkip = () => {
+      if (audio.paused || !Number.isFinite(audio.duration)) return false;
       // only from the track the queue is on (not one still loading), and only once:
       // playNext points the element at the next track
       const { queue, activeQueueIndex } = store.getState().player;
-      if (audio.dataset.trackId !== queue[activeQueueIndex]?.id) return;
-      if (!queue[activeQueueIndex + 1]) return;
+      if (audio.dataset.trackId !== queue[activeQueueIndex]?.id) return false;
+      return !!queue[activeQueueIndex + 1];
+    };
+    const skip = () => {
+      clearTimeout(timer);
+      timer = undefined;
+      armedFor = undefined;
+      if (!canSkip() || remaining() > EARLY_SECONDS + 0.05) return;
 
       // played to the end, as far as listens go (its `ended` will not come)
       trackListening(audio);
@@ -264,8 +294,34 @@ export const Audio = () => {
       playNext(audio);
     };
 
+    const onTimeUpdate = () => {
+      if (!canSkip()) return;
+      const left = remaining();
+      // already inside the margin (a late timeupdate, or a seek near the end)
+      if (left <= EARLY_SECONDS) return skip();
+      if (left > ARM_SECONDS || armedFor === audio.dataset.trackId) return;
+      armedFor = audio.dataset.trackId;
+      timer = setTimeout(
+        skip,
+        ((left - EARLY_SECONDS) * 1000) / (audio.playbackRate || 1)
+      );
+    };
+    // paused or seeked: the timer no longer matches, timeupdate sets it again
+    const disarm = () => {
+      clearTimeout(timer);
+      timer = undefined;
+      armedFor = undefined;
+    };
+
     audio.addEventListener("timeupdate", onTimeUpdate);
-    return () => audio.removeEventListener("timeupdate", onTimeUpdate);
+    audio.addEventListener("pause", disarm);
+    audio.addEventListener("seeking", disarm);
+    return () => {
+      disarm();
+      audio.removeEventListener("timeupdate", onTimeUpdate);
+      audio.removeEventListener("pause", disarm);
+      audio.removeEventListener("seeking", disarm);
+    };
   }, []);
 
   // Back from a locked phone or the home screen: if the next track was started while
@@ -354,7 +410,7 @@ export const Audio = () => {
         fetch(`${env.API_URL}/tracks/${next.id}/video`, {
           method: "HEAD",
         }).catch(() => {});
-      // (its audio is no bigger than a song's, so it is kept in memory all the same:
+      // (its audio is no bigger than a track's, so it is kept in memory all the same:
       // fetched from the network, it would not start on a locked phone)
       if (seconds(next.duration) > PREFETCH_MAX_SECONDS) {
         // too big to keep in memory: at least have the server fetch it now
@@ -379,8 +435,10 @@ export const Audio = () => {
     const audio = audioRef.current;
     let retries = 0;
     let retryTimeout: ReturnType<typeof setTimeout> | undefined;
-    // a song restored from last time waits for the play button, retried or not
-    const autoplay = !restoring.current;
+    // a track restored from last time, or cued (a shared track), waits for the play
+    // button, retried or not
+    const cued = store.getState().player.cued;
+    const autoplay = !restoring.current && !cued;
 
     const handleLoadedData = () => {
       dispatch(setLoadingAudio(false));
@@ -402,11 +460,10 @@ export const Audio = () => {
     let cancelled = false;
     const load = (
       audio: HTMLAudioElement,
-      options: { startAt?: number },
       play: boolean
     ) => {
       const go = (url?: string | null) => {
-        setSource(audio, playing, { ...options, url });
+        setSource(audio, playing, { url });
         if (play) audio.play().catch(() => {});
       };
       if (!needsLookup(playing.id)) return go();
@@ -421,13 +478,20 @@ export const Audio = () => {
       if (restoring.current) {
         // load it without playing (and without the loading spinner: nothing waits)
         const time = savedTime(playing.id);
-        load(audioRef.current, { startAt: time }, false);
-        if (time) pendingSeek.current = time;
+        audioRef.current.dataset.trackId = playing.id;
+        setPendingStart(audioRef.current, time);
+        load(audioRef.current, false);
+      } else if (cued) {
+        // from the start, even if it is the track that was playing
+        audioRef.current.dataset.trackId = playing.id;
+        setPendingStart(audioRef.current, null);
+        audioRef.current.pause();
+        load(audioRef.current, false);
       }
       // loading
       else if (audioRef.current.dataset.trackId !== playing.id) {
         dispatch(setLoadingAudio(true));
-        load(audioRef.current, {}, true);
+        load(audioRef.current, true);
       } else if (audioRef.current.readyState >= 2)
         // already started by playNext and loaded before this effect ran
         dispatch(setLoadingAudio(false));
@@ -440,6 +504,7 @@ export const Audio = () => {
         }).catch(() => {});
 
       restoring.current = false;
+      if (cued) dispatch(clearCued());
 
       audioRef.current.addEventListener("loadeddata", handleLoadedData);
       audioRef.current.addEventListener("error", handleError);
@@ -498,29 +563,48 @@ export const Audio = () => {
       if (audioRef.current) playNext(audioRef.current);
     };
 
-    // The restored song's start, for a browser that ignored `#t=`: jump there
-    // once it has loaded, and again once it plays. Then saving may resume.
-    const startRestored = (e: Event) => {
-      const time = pendingSeek.current;
-      if (!audio || time === null) return;
-      if (audio.currentTime < time - 2) audio.currentTime = time;
-      if (e.type === "playing") pendingSeek.current = null;
+    // The restored track's start. Safari ignores a jump made before the track has
+    // loaded (and on iOS it only loads once played), so it is made again at each
+    // step until the track really plays from there. Then saving may resume.
+    const startRestored = () => {
+      if (!audio) return;
+      const time = pendingStart(audio);
+      // Not before the audio itself is there (HAVE_CURRENT_DATA): a jump made with
+      // only the metadata (a downloaded track, played from memory, before it is
+      // played) never finishes on iOS. It plays from the start while currentTime
+      // stays at the target and timeupdate stops, and the jump is not made again
+      // as it is still "seeking".
+      if (time === null || audio.readyState < 2) return;
+      // left at the very end: it starts over instead
+      if (Number.isFinite(audio.duration) && time >= audio.duration - 1)
+        return setPendingStart(audio, null);
+      if (Math.abs(audio.currentTime - time) > 1.5) {
+        if (!audio.seeking) audio.currentTime = time;
+      } else if (!audio.paused && !audio.seeking) setPendingStart(audio, null);
     };
+    const restoreEvents = [
+      "loadedmetadata",
+      "canplay",
+      "playing",
+      "seeked",
+      "timeupdate",
+    ];
 
     if (audioRef) {
       audioRef.current?.addEventListener("play", handlePlay);
       audioRef.current?.addEventListener("pause", handlePause);
       audioRef.current?.addEventListener("ended", handleEnded);
     }
-    audio?.addEventListener("loadedmetadata", startRestored);
-    audio?.addEventListener("playing", startRestored);
+    restoreEvents.forEach((type) =>
+      audio?.addEventListener(type, startRestored)
+    );
 
     return () => {
       cancelled = true;
-      audio?.removeEventListener("loadedmetadata", startRestored);
-      audio?.removeEventListener("playing", startRestored);
-      // a different song: the restored position no longer applies
-      pendingSeek.current = null;
+      restoreEvents.forEach((type) =>
+        audio?.removeEventListener(type, startRestored)
+      );
+      // (a different track drops the restored position: see pendingStart)
       clearTimeout(retryTimeout);
       audio?.removeEventListener("loadeddata", handleLoadedData);
       audio?.removeEventListener("error", handleError);

@@ -8,17 +8,32 @@ type BannerImageProps = {
   src: string;
   height?: number;
   sx?: SxProps;
+  /** a little darker towards the top (behind the header's buttons), and fading out
+   * over a longer stretch at the bottom (albums' and playlists' covers) */
+  soft?: boolean;
 };
 
-export const BannerImage = ({ src, height, sx }: BannerImageProps) => {
+// full brightness over the top half, fading out only behind the title at the bottom
+// (eased, so it has no visible edge)
+const FADE = `linear-gradient(to bottom, #fff 0%, #fff 50%, rgba(0, 0, 0, .85) 62%, rgba(0, 0, 0, .55) 76%, rgba(0, 0, 0, .25) 88%, rgba(0, 0, 0, 0) 100%)`;
+// soft: from a third of the way down, eased out over the rest
+const SOFT_FADE = `linear-gradient(to bottom, #fff 0%, #fff 32%, rgba(0, 0, 0, .94) 44%, rgba(0, 0, 0, .82) 56%, rgba(0, 0, 0, .64) 67%, rgba(0, 0, 0, .43) 78%, rgba(0, 0, 0, .22) 88%, rgba(0, 0, 0, .07) 95%, rgba(0, 0, 0, 0) 100%)`;
+const TOP_SHADE = `linear-gradient(to bottom, rgba(0, 0, 0, .32) 0%, rgba(0, 0, 0, .12) 22%, rgba(0, 0, 0, 0) 40%)`;
+
+export const BannerImage = ({ src, height, sx, soft }: BannerImageProps) => {
   const xs = useMediaQuery(theme.breakpoints.only("xs"));
 
+  // hidden until loaded, then faded in (at once when the browser has it already)
   const [loaded, setLoaded] = useState(false);
 
   useEffect(() => {
     const img = new Image();
-    img.src = src;
     img.onload = () => setLoaded(true);
+    img.src = src;
+    setLoaded(img.complete && img.naturalWidth > 0);
+    return () => {
+      img.onload = null;
+    };
   }, [src]);
 
   const { y } = useScroll();
@@ -64,21 +79,12 @@ export const BannerImage = ({ src, height, sx }: BannerImageProps) => {
 
           backgroundSize: `cover`,
           backgroundPosition: "center center",
-          backgroundImage: `url(${src})`,
+          backgroundImage: soft ? `${TOP_SHADE}, url(${src})` : `url(${src})`,
 
-          mask: `linear-gradient(to bottom, rgba(0, 0, 0, .25), #fff ${
-            -Math.abs(y) * 100
-          }%, rgba(0, 0, 0, 0))`,
+          mask: soft ? SOFT_FADE : FADE,
 
-          ...(loaded
-            ? {
-                opacity: 1,
-              }
-            : {
-                opacity: 1,
-              }),
-
-          transition: "opacity .3s",
+          opacity: loaded ? 1 : 0,
+          transition: "opacity .4s",
         }}
       />
     </Box>

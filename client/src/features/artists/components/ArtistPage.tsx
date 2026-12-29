@@ -6,131 +6,44 @@ import {
 } from "@/features/artists";
 import {
   BannerImage,
+  CollectionHead,
   Content,
   DelayFade,
   DescriptionBox,
   FontIcon,
   LoadingBubblesPage,
   MobileHeader,
+  PillRow,
   Playing,
   ProgressiveImage,
   Spinner,
 } from "@/components";
 import {
+  Box,
   Button,
   IconButton,
   Stack,
   Typography,
   alpha,
-  lighten,
-  styled,
   useMediaQuery,
 } from "@mui/material";
 import { PaletteColor } from "@/types";
 import { tint as radioTint } from "@/features/home/components/RadioCard";
-import { useAppNavigate, useAppSelector, useLeaveOnError } from "@/hooks";
-import { RefObject, useLayoutEffect, useRef } from "react";
+import {
+  useAppNavigate,
+  useAppSelector,
+  useLeaveOnError,
+  useShare,
+} from "@/hooks";
 import { useSaveArtist, useSavedStatus, useUnsaveItem } from "@/features/saved";
 
 import { AlbumCards } from "@/features/albums";
 import { TracksList } from "@/features/tracks";
 import { VideoSlider } from "@/features/search/components/VideoSlider";
+import { RefObject, useLayoutEffect, useRef } from "react";
 import { theme } from "@/styles";
 import { useParams } from "react-router-dom";
 import { useQueue } from "@/features/player";
-
-/** Two colours, one end of the gradient each. */
-type Ink = [string, string];
-
-/** white mixed toward a colour: pronounced, but still light enough to read */
-const tint = (hex: string, amount = 0.45) => lighten(hex, 1 - amount);
-
-/**
- * The artist's ink, as on the New Releases cover (off-white leaning toward two of
- * the picture's colours, corner to corner) but leaning further: the boldest colour,
- * and the one most unlike it in hue.
- */
-const artistInk = (palette: PaletteColor[] = []): Ink => {
-  const vivid = [...palette]
-    .filter((color) => color.lightness > 0.08)
-    .sort(
-      (a, b) =>
-        b.saturation * Math.sqrt(b.area) - a.saturation * Math.sqrt(a.area)
-    );
-  const first = vivid[0];
-  if (!first) return ["#f2f2f2", "#d9d9d9"];
-  const hueGap = (color: PaletteColor) => {
-    const gap = Math.abs(color.hue - first.hue) % 360;
-    return Math.min(gap, 360 - gap);
-  };
-  const second =
-    vivid
-      .slice(1)
-      .filter((color) => color.saturation > 0.12)
-      .sort((a, b) => hueGap(b) - hueGap(a))[0] || first;
-  return [
-    tint(first.hex),
-    // one colour only: the far end lighter, so it still reads as a gradient
-    second == first ? tint(first.hex, 0.2) : tint(second.hex),
-  ];
-};
-
-const gradient = ([from, to]: Ink, opacity = 1) =>
-  `linear-gradient(120deg, ${alpha(from, opacity)}, ${alpha(to, opacity)})`;
-
-/** Text (and font icons) painted with the ink. */
-const inkText = (ink: Ink) => ({
-  backgroundImage: gradient(ink),
-  backgroundClip: "text",
-  WebkitBackgroundClip: "text",
-  WebkitTextFillColor: "transparent",
-  color: ink[0],
-});
-
-type BannerButtonProps = {
-  ink: Ink;
-};
-
-/** An outlined button in the artist's ink: its border, fill, label and icon. */
-const BannerButton = styled(Button, {
-  shouldForwardProp: (prop) => prop !== "ink",
-})<BannerButtonProps>(({ theme, ink }) => {
-  return theme.unstable_sx({
-    px: 3,
-
-    gap: 1.5,
-
-    color: ink[0],
-    borderColor: "transparent",
-    backgroundImage: gradient(ink, 0.08),
-
-    // the label and its icon
-    // (spans: the spinner and playing bars are divs, drawn in ink[0])
-    "& > span": inkText(ink),
-
-    // the border: a gradient ring (masked to the edge, the inside left clear)
-    "&::before": {
-      content: '""',
-      position: "absolute",
-      inset: -1,
-      borderRadius: "inherit",
-      padding: "1px",
-      backgroundImage: gradient(ink, 0.5),
-      WebkitMask:
-        "linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0)",
-      WebkitMaskComposite: "xor",
-      maskComposite: "exclude",
-      pointerEvents: "none",
-      transition: "opacity .2s",
-    },
-
-    "&:hover": {
-      borderColor: "transparent",
-      backgroundImage: gradient(ink, 0.16),
-      "&::before": { backgroundImage: gradient(ink, 0.9) },
-    },
-  });
-});
 
 /**
  * Keeps a one-line text inside its box: at its full (CSS) size when it fits, shrunk
@@ -166,33 +79,8 @@ const useFitText = (ref: RefObject<HTMLElement>, text?: string) => {
   }, [ref.current, text]);
 };
 
-const SaveButton = ({ artist, ink }: { artist: Artist; ink: Ink }) => {
-  const xs = useMediaQuery(theme.breakpoints.only("xs"));
-
-  const saved = useSavedStatus(artist.id);
-  const saveArtistMutation = useSaveArtist();
-  const unsaveMutation = useUnsaveItem();
-
-  return (
-    <BannerButton
-      fullWidth={xs}
-      sx={{ px: 2, gap: 1.5 }}
-      variant="outlined"
-      onClick={() => {
-        saved
-          ? unsaveMutation.mutate(artist.id)
-          : saveArtistMutation.mutate(artist);
-      }}
-      ink={ink}
-    >
-      <FontIcon icon={`zi-${saved ? "saved-solid" : "save"}`} />
-      <span>{saved ? "saved" : "save"}</span>
-    </BannerButton>
-  );
-};
-
 /**
- * The songs the user saved by this artist: a card like the home page's radios (tinted
+ * The tracks the user saved by this artist: a card like the home page's radios (tinted
  * with the artist's colour), with the artist's picture, that opens the list.
  */
 const FromSaved = ({
@@ -228,11 +116,11 @@ const FromSaved = ({
         borderRadius: 0.8,
         background: `linear-gradient(160deg, ${alpha(color, 0.22)} 0%, ${alpha(
           color,
-          0.07
+          0.07,
         )} 60%, ${alpha(color, 0.03)} 100%)`,
         boxShadow: `inset 0 0.5px 0 ${alpha("#fff", 0.12)}, inset 0 0 0 0.5px ${alpha(
           "#fff",
-          0.06
+          0.06,
         )}`,
       }}
     >
@@ -261,16 +149,76 @@ const FromSaved = ({
   );
 };
 
+/**
+ * The artist's actions: a row of pills under the name.
+ */
+const ArtistPills = ({
+  artist,
+  onShuffle,
+  loading,
+  shuffleActive,
+}: {
+  artist: Artist;
+  onShuffle: () => void;
+  loading: boolean;
+  shuffleActive: boolean;
+}) => {
+  const share = useShare();
+
+  const saved = useSavedStatus(artist.id);
+  const saveArtistMutation = useSaveArtist();
+  const unsaveMutation = useUnsaveItem();
+
+  const thumbnail = artist.thumbnails[0]?.url;
+
+  return (
+    <PillRow align="start" sx={{ mt: { xs: 1, sm: 0 } }}>
+      <Button
+        sx={{ px: 2, gap: 1.5 }}
+        variant="translucent"
+        onClick={onShuffle}
+      >
+        {loading ? (
+          <Spinner size={16} />
+        ) : shuffleActive ? (
+          <Playing />
+        ) : (
+          <FontIcon icon="fi fi-rr-shuffle" />
+        )}
+        Shuffle
+      </Button>
+      <Button
+        sx={{ px: 2, gap: 1.5 }}
+        variant="translucent"
+        onClick={() =>
+          saved
+            ? unsaveMutation.mutate(artist.id)
+            : saveArtistMutation.mutate(artist)
+        }
+      >
+        <FontIcon icon={`zi-${saved ? "saved-solid" : "save"}`} />
+        {saved ? "Saved" : "Save"}
+      </Button>
+      <Button
+        sx={{ px: 2, gap: 1.5 }}
+        variant="translucent"
+        onClick={() => share({ title: artist.name, thumbnail })}
+      >
+        <FontIcon icon="zi-share" />
+        Share
+      </Button>
+    </PillRow>
+  );
+};
+
 const ArtistContent = ({ artist }: { artist?: Artist }) => {
   const xs = useMediaQuery(theme.breakpoints.only("xs"));
-  const sm = useMediaQuery(theme.breakpoints.down("sm"));
-  const navigate = useAppNavigate();
 
   const titleRef = useRef<HTMLElement>(null);
-  useFitText(titleRef, artist?.name);
+  useFitText(titleRef, xs ? undefined : artist?.name);
 
   const { queueSource, isPlaying, options } = useAppSelector(
-    (state) => state.player
+    (state) => state.player,
   );
 
   const { playQueue, status } = useQueue({
@@ -289,159 +237,152 @@ const ArtistContent = ({ artist }: { artist?: Artist }) => {
 
   if (!artist) return <LoadingBubblesPage />;
 
-  const ink = artistInk(artist.palette);
-
   const shuffleActive =
     isPlaying &&
     queueSource.id &&
     queueSource.id == artist.tracks.id &&
     options.shuffle;
 
+  const pills = (
+    <ArtistPills
+      artist={artist}
+      onShuffle={() => playQueue()}
+      loading={status == "loading"}
+      shuffleActive={!!shuffleActive}
+    />
+  );
+
+  const sections = (
+    <>
+      {artist.tracks.results.length > 0 && (
+        <TracksList
+          queueSource={{
+            id: artist.tracks.id || "",
+            title: `By ${artist.name}`,
+            type: "playlist",
+            savedId: artist.id,
+          }}
+          title="Top Tracks"
+          variant="artist"
+          tracks={artist.tracks.results}
+          buttons={[
+            {
+              variant: "more",
+              moreUrl: `../../playlist/${artist.tracks.id}/?compressed=true&title=Top Tracks`,
+            },
+          ]}
+          sx={{ flexGrow: 2 }}
+        />
+      )}
+      {artist.albums.results.length > 0 && (
+        <AlbumCards
+          title="Albums & EPs"
+          moreUrl={artist.albums.id ? "discography/albums" : undefined}
+          albums={artist.albums.results}
+        />
+      )}
+      {artist.singles.results.length > 0 && (
+        <AlbumCards
+          title="Singles"
+          moreUrl={artist.singles.id ? "discography/singles" : undefined}
+          albums={artist.singles.results}
+        />
+      )}
+      {artist.videos.results.length > 0 && (
+        <VideoSlider
+          queueSource={{
+            id: artist.videos.id || "",
+            title: `By ${artist.name}`,
+            type: "playlist",
+            savedId: artist.id,
+          }}
+          title="Music Videos"
+          videos={artist.videos.results}
+          moreUrl={`../../playlist/${artist.videos.id}/?compressed=true&title=Music Videos`}
+          sx={{ flexGrow: 2, minWidth: 0 }}
+        />
+      )}
+      {artist.similar.results.length > 0 && (
+        <ArtistCards title="Similar Artists" artists={artist.similar.results} />
+      )}
+      <FromSaved
+        artistId={artist.id}
+        name={artist.name}
+        thumbnail={artist.thumbnails[artist.thumbnails.length - 1]?.url}
+        palette={artist.palette}
+      />
+      {artist.description && (
+        <DescriptionBox
+          head={artist.name}
+          text={artist.description}
+          palette={artist.palette}
+          thumbnail={artist.banners.mobile}
+        />
+      )}
+    </>
+  );
+
+  // phones: the head albums and playlists have
+  if (xs)
+    return (
+      <DelayFade
+        in={Boolean(artist)}
+        sx={{
+          display: "flex",
+          flexDirection: "column",
+          gap: 5,
+        }}
+      >
+        {/* the head has its own space under it, as on albums (which pull their
+            tracks up into it) */}
+        <Box sx={{ mb: -4 }}>
+          <CollectionHead
+            cover={artist.thumbnails[artist.thumbnails.length - 1].url}
+            title={artist.name}
+            palette={artist.palette}
+            titleSize={44}
+          >
+            {pills}
+          </CollectionHead>
+        </Box>
+        {sections}
+      </DelayFade>
+    );
+
+  // wider screens: the artist's banner across the page, the name and pills on it
   return (
     <DelayFade in={Boolean(artist)}>
       <BannerImage
-        src={artist.banners[sm ? "mobile" : "desktop"]}
+        src={artist.banners.desktop}
         height={50}
-        sx={{
-          height: "47.5vh",
-        }}
+        sx={{ height: "47.5vh" }}
       />
       <Content
         sx={{
           display: "flex",
           flexDirection: "column",
           gap: 5,
-          mt: { xs: -10, sm: -20 },
+          mt: -20,
         }}
       >
-        <Stack
-          spacing={3}
-          sx={{
-            position: "relative",
-          }}
-        >
+        <Stack spacing={3} sx={{ position: "relative" }}>
           <Typography
             variant="h3"
-            fontSize={{ xs: 56, sm: 56, md: 64 }}
+            fontSize={{ sm: 64, md: 76 }}
             fontWeight={500}
-            align={xs ? "center" : "left"}
             ref={titleRef}
             sx={{
               // one line, always: useFitText shrinks it to fit
               whiteSpace: "nowrap",
               overflow: "hidden",
-              // room for descenders under the clipped gradient
-              pb: 0.5,
-              ...inkText(ink),
+              textShadow: "0 1px 12px rgba(0,0,0,.45)",
             }}
           >
             {artist.name}
           </Typography>
-          <Stack direction="row" alignItems="center" spacing={xs ? 2 : 1.5}>
-            <BannerButton
-              variant="outlined"
-              fullWidth={xs}
-              ink={ink}
-              onClick={() => playQueue()}
-            >
-              {status == "loading" ? (
-                <Spinner color={ink[0]} size={16} />
-              ) : shuffleActive ? (
-                <Playing color={ink[0]} />
-              ) : (
-                <FontIcon icon="fi fi-rr-shuffle" />
-              )}
-              <span>Shuffle</span>
-            </BannerButton>
-            <SaveButton artist={artist} ink={ink} />
-          </Stack>
+          {pills}
         </Stack>
-        {artist.tracks.results.length > 0 && (
-          <TracksList
-            queueSource={{
-              id: artist.tracks.id || "",
-              title: `By ${artist.name}`,
-              type: "playlist",
-              savedId: artist.id,
-            }}
-            title="Top Tracks"
-            variant="artist"
-            tracks={artist.tracks.results}
-            buttons={[
-              {
-                variant: "more",
-                moreUrl: `../../playlist/${artist.tracks.id}/?compressed=true&title=Top Tracks`,
-              },
-            ]}
-            sx={{ flexGrow: 2 }}
-          />
-        )}
-        {artist.albums.results.length > 0 && (
-          <AlbumCards
-            title="Albums & EPs"
-            moreUrl={artist.albums.id ? "discography/albums" : undefined}
-            albums={artist.albums.results}
-          />
-        )}
-        {artist.singles.results.length > 0 && (
-          <AlbumCards
-            title="Singles"
-            moreUrl={artist.singles.id ? "discography/singles" : undefined}
-            albums={artist.singles.results}
-          />
-        )}
-        {xs && (
-          <BannerButton
-            variant="outlined"
-            onClick={() => navigate("./discography/all")}
-            ink={ink}
-            sx={{
-              mx: "auto",
-              px: 3,
-
-              maxWidth: "fit-content",
-
-              gap: 1.5,
-            }}
-          >
-            <FontIcon icon="fi fi-rr-album-collection" />
-            <span>View discography</span>
-          </BannerButton>
-        )}
-        {artist.videos.results.length > 0 && (
-          <VideoSlider
-            queueSource={{
-              id: artist.videos.id || "",
-              title: `By ${artist.name}`,
-              type: "playlist",
-              savedId: artist.id,
-            }}
-            title="Music Videos"
-            videos={artist.videos.results}
-            moreUrl={`../../playlist/${artist.videos.id}/?compressed=true&title=Music Videos`}
-            sx={{ flexGrow: 2, minWidth: 0 }}
-          />
-        )}
-        {artist.similar.results.length > 0 && (
-          <ArtistCards
-            title="Similar Artists"
-            artists={artist.similar.results}
-          />
-        )}
-        <FromSaved
-          artistId={artist.id}
-          name={artist.name}
-          thumbnail={artist.thumbnails[artist.thumbnails.length - 1]?.url}
-          palette={artist.palette}
-        />
-        {artist.description && (
-          <DescriptionBox
-            head={artist.name}
-            text={artist.description}
-            palette={artist.palette}
-            thumbnail={artist.banners.mobile}
-          />
-        )}
+        {sections}
       </Content>
     </DelayFade>
   );
@@ -459,48 +400,53 @@ export const ArtistPage = () => {
   const saveArtistMutation = useSaveArtist();
   const unsaveMutation = useUnsaveItem();
 
+  if (!xs) return <ArtistContent artist={artist} />;
+
   return (
-    <>
-      {xs && (
-        <MobileHeader
-          head={artist?.name || ""}
-          fadeTrigger={{
-            y: window.innerHeight * 0.3,
-            fadeHeadY: window.innerHeight * 0.3,
-          }}
-          options={{
-            headerOptions: {
-              type: "artist",
-              head: artist?.name,
-              sub: "Artist",
-              thumbnail: artist?.thumbnails[0].url,
+    <Content
+      sx={{
+        position: "relative",
+        pt: "48px !important",
+      }}
+    >
+      <MobileHeader
+        head={artist?.name || ""}
+        fadeTrigger={{
+          y: window.innerHeight * 0.3,
+          fadeHeadY: window.innerHeight * 0.3,
+        }}
+        options={{
+          headerOptions: {
+            type: "artist",
+            head: artist?.name,
+            sub: "Artist",
+            thumbnail: artist?.thumbnails[0].url,
+          },
+          items: [
+            {
+              icon: saved ? "zi-saved-solid" : "zi-save",
+              title: saved ? "Remove from Saved" : "Add to Saved",
+              onClick: saved
+                ? () => unsaveMutation.mutate(artistId)
+                : () => saveArtistMutation.mutate(artist),
             },
-            items: [
-              {
-                icon: saved ? "zi-saved-solid" : "zi-save",
-                title: saved ? "Remove from Saved" : "Add to Saved",
-                onClick: saved
-                  ? () => unsaveMutation.mutate(artistId)
-                  : () => saveArtistMutation.mutate(artist),
-              },
-              {
-                icon: "zi-share",
-                title: "Share",
-                onClick: () =>
-                  navigator.share({
-                    url: window.location.href,
-                  }),
-              },
-            ],
-          }}
-          sx={{
-            "&:before": {
-              transition: ".3s",
+            {
+              icon: "zi-share",
+              title: "Share",
+              onClick: () =>
+                navigator.share({
+                  url: window.location.href,
+                }),
             },
-          }}
-        />
-      )}
+          ],
+        }}
+        sx={{
+          "&:before": {
+            transition: ".3s",
+          },
+        }}
+      />
       <ArtistContent artist={artist} />
-    </>
+    </Content>
   );
 };

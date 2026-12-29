@@ -1,4 +1,4 @@
-import { AlbumColor, REFERENCE_PALETTE, albumHues, ScenePalette, dayPalette, duskPalette } from "./palette";
+import { AlbumColor, REFERENCE_PALETTE, albumHues, ScenePalette, dayPalette, duskPalette, nightPalette } from "./palette";
 import { Pixels, RGB, seeded } from "./pixels";
 import {
   Layout,
@@ -12,6 +12,7 @@ import {
   drawTower,
 } from "./scene";
 import { hash, loadArt } from "../art";
+import { BANNER_SIZE } from "../renderMixBanner";
 
 import { Image, createCanvas, loadImage } from "canvas";
 import { Track } from "@/types";
@@ -23,7 +24,7 @@ import fs from "fs";
 import path from "path";
 
 // A radio's cover: a pixel-art landscape with a broadcast tower, and a record made
-// of the song's album art around the top of the tower (where the reference has its
+// of the track's album art around the top of the tower (where the reference has its
 // signal rings). The scene is drawn small, pixel by pixel, and enlarged with square
 // pixels; the record is drawn at full size between its background and its tower.
 
@@ -31,7 +32,7 @@ const SIZE = 600;
 /** the see-through logo of the mix covers (assets/logo/make-cover-logo.py) */
 const logoFile = path.join(process.cwd(), "assets/logo/cover-logo.png");
 
-export type RadioMood = "day" | "dusk" | "reference";
+export type RadioMood = "day" | "dusk" | "night" | "reference";
 /**
  * Where the record sits: high (the horizon and ground take the lower third), in
  * the middle of the cover (the horizon and ground pushed down), or halfway between.
@@ -80,25 +81,32 @@ const albumPixels = (image: Image, size: number) => {
 const palettes: Record<RadioMood, (colors: AlbumColor[]) => ScenePalette> = {
   day: dayPalette,
   dusk: duskPalette,
+  night: nightPalette,
   reference: () => REFERENCE_PALETTE,
 };
 
 /**
- * Renders a radio's cover as a PNG from its song's album art. `key` (the radio's
+ * Renders a radio's cover as a PNG from its track's album art. `key` (the radio's
  * playlist id) fixes the clouds and streaks. Returns null when the art could not
  * be loaded.
  */
+/** in the banners' file names: changed when they are drawn differently */
+export const RADIO_BANNER_VERSION = "radio1";
+
 export const renderRadioCover = async (
   seed: Track,
   key: string,
   {
-    mood = "day",
+    mood = "dusk",
     recordSize = "larger",
     pixelRecord = false,
     contrastTower = true,
     towerStyle = "beacon",
     placement = "halfway",
+    banner = false,
   }: {
+    /** the page's banner: twice the size, without the logo (a JPEG) */
+    banner?: boolean;
     placement?: RecordPlacement;
     /** classic: the reference's, its steeple past the record; the others end at its centre */
     towerStyle?: TowerStyle;
@@ -109,7 +117,8 @@ export const renderRadioCover = async (
     contrastTower?: boolean;
   } = {}
 ): Promise<Buffer | null> => {
-  const image = await loadArt(seed, 544);
+  const size = banner ? BANNER_SIZE : SIZE;
+  const image = await loadArt(seed, banner ? 1200 : 544);
   if (!image) return null;
 
   const record = RECORDS[recordSize];
@@ -129,7 +138,7 @@ export const renderRadioCover = async (
       cy: placement == "high" ? record.cy : place.cy,
     },
   };
-  const scale = SIZE / layout.size;
+  const scale = size / layout.size;
 
   const small = albumPixels(image, 64);
   const colors: AlbumColor[] = await extractColors(
@@ -187,7 +196,7 @@ export const renderRadioCover = async (
   const waves = new Pixels(layout.size * 2, layout.size * 2);
   drawWaves(waves, palette.tower, layout, random);
 
-  const canvas = createCanvas(SIZE, SIZE);
+  const canvas = createCanvas(size, size);
   const ctx = canvas.getContext("2d");
   ctx.drawImage(scene.toCanvas(scale), 0, 0);
   if (!pixelRecord)
@@ -204,6 +213,8 @@ export const renderRadioCover = async (
 
   // the logo, small and see-through, in the bottom right corner, as on the mixes
   // (at full resolution: it is not part of the scene)
+  if (banner) return canvas.toBuffer("image/jpeg", { quality: 0.9 });
+
   if (fs.existsSync(logoFile)) {
     const logo = await loadImage(logoFile);
     const logoHeight = 44;

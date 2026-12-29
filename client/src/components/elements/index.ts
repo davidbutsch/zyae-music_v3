@@ -14,4 +14,3 @@ export * from "./SearchBar";
 export * from "./Shy";
 export * from "./DelayFade";
 
-export * from "./NotificationBar";

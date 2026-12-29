@@ -1,11 +1,12 @@
-import { Box, CircularProgress } from "@mui/material";
+import { Box, Button, CircularProgress } from "@mui/material";
 
 import type { Album } from "@/features/albums";
 import type { Playlist } from "@/features/playlists";
-import { FontIcon, IconButton } from "@/components";
+import { FontIcon } from "@/components";
 import { MenuHeader, OptionItem, OptionsList } from "@/features/menus";
 import { useMenu } from "@/features/menus/hooks/useMenu";
 import { useNotification } from "@/providers";
+import { useRequireAuth } from "@/features/auth/hooks";
 import { colors } from "@/styles";
 import {
   downloadCollection,
@@ -24,6 +25,7 @@ export const useCollectionDownloadOption = (
   const progress = useCollectionDownload(item?.id);
   const offline = useOffline();
   const { setNotification } = useNotification();
+  const { requireAuth } = useRequireAuth();
 
   if (progress)
     return {
@@ -39,20 +41,21 @@ export const useCollectionDownloadOption = (
     icon: "fi-rr-download",
     title: "Download",
     disabled: !item || offline,
-    onClick: () => {
+    // downloads are for signed-in users
+    onClick: requireAuth(() => {
       if (!item) return;
       downloadCollection(item, type);
       setNotification({
         message: `Downloading ${item.title}`,
         icon: "fi-rr-download",
       });
-    },
+    }),
   };
 };
 
 /**
- * The album's or playlist's download button, beside Shuffle: a download arrow, then a
- * ring filling as its songs arrive, then a solid arrow once they all have. Once
+ * The album's or playlist's download pill, beside Shuffle: "Download", then a ring
+ * filling as its tracks arrive ("Downloading"), then a solid arrow ("Downloaded"). Once
  * downloaded it opens a menu to take the download off.
  */
 export const CollectionDownloadButton = ({
@@ -78,7 +81,7 @@ export const CollectionDownloadButton = ({
             head={item.title}
             sub={
               progress
-                ? `${progress.done} of ${progress.total} songs downloaded${
+                ? `${progress.done} of ${progress.total} tracks downloaded${
                     progress.failed ? ` • ${progress.failed} couldn't be` : ""
                   }`
                 : undefined
@@ -89,38 +92,41 @@ export const CollectionDownloadButton = ({
       >
         <OptionsList variant="sheet" items={[option]} />
       </menu.Element>
-      <IconButton
+      <Button
         variant="translucent"
         disabled={option.disabled}
-        aria-label={option.title}
         onClick={(e) => (progress ? menu.open(e) : option.onClick(e))}
-        sx={{ flexShrink: 0, position: "relative" }}
+        sx={{ px: 2, gap: 1.5, flexShrink: 0 }}
       >
-        {downloading && (
-          <Box
-            sx={{
-              position: "absolute",
-              inset: 0,
-              display: "flex",
-              alignItems: "center",
-              justifyContent: "center",
-            }}
-          >
+        {/* the icon, or a ring filling as the tracks arrive */}
+        <Box
+          sx={{
+            position: "relative",
+            width: 16,
+            height: 16,
+            display: "flex",
+            alignItems: "center",
+            justifyContent: "center",
+          }}
+        >
+          {downloading ? (
             <CircularProgress
               variant="determinate"
               value={Math.max(4, (progress.done / (progress.total || 1)) * 100)}
-              size="78%"
-              thickness={3}
+              size={16}
+              thickness={5}
               sx={{ color: colors.primary }}
             />
-          </Box>
-        )}
-        <FontIcon
-          icon={complete ? "fi-sr-arrow-circle-down" : "fi-rr-download"}
-          color={complete ? colors.primary : undefined}
-          size={downloading ? 12 : 16}
-        />
-      </IconButton>
+          ) : (
+            <FontIcon
+              icon={complete ? "fi-sr-arrow-circle-down" : "fi-rr-download"}
+              color={complete ? colors.primary : undefined}
+              size={16}
+            />
+          )}
+        </Box>
+        {complete ? "Downloaded" : downloading ? "Downloading" : "Download"}
+      </Button>
     </>
   );
 };

@@ -3,7 +3,7 @@ import { Types } from "mongoose";
 
 const HOUR = 60 * 60 * 1000;
 
-/** Plays per track in the last few days, to hold back songs played over and over. */
+/** Plays per track in the last few days, to hold back tracks played over and over. */
 export const recentPlayCounts = async (userId: Types.ObjectId | string) => {
   const counts = await ListenModel.aggregate<{ _id: string; count: number }>([
     {

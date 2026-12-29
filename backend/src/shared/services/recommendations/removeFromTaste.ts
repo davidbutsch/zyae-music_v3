@@ -6,7 +6,7 @@ import { isRemoved } from "./scoring";
 import { rebuildRecommendations } from "./rebuildRecommendations";
 
 /**
- * Takes a song or an artist out of the user's taste. It is applied to the profile
+ * Takes a track or an artist out of the user's taste. It is applied to the profile
  * now (its weight held at -1, it is no longer a seed, and the home page's radios
  * started from it go), and the mixes and radios are made again in the background
  * without it.
@@ -68,7 +68,7 @@ export const removeFromTaste = async (
   rebuildRecommendations(userId);
 };
 
-/** Puts back a song or artist taken out of the user's taste. */
+/** Puts back a track or artist taken out of the user's taste. */
 export const restoreToTaste = async (userId: Types.ObjectId | string, id: string) => {
   const result = await TasteProfileModel.updateOne(
     { userId },

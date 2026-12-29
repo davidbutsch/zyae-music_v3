@@ -6,6 +6,7 @@ import {
   Button,
   Stack,
   Typography,
+  alpha,
   darken,
   keyframes,
   lighten,
@@ -19,19 +20,15 @@ import {
 } from "@/components";
 import { MenuHeader, OptionItem, OptionsList } from "@/features/menus";
 import React, { useEffect, useLayoutEffect, useRef, useState } from "react";
-import { Track } from "@/features/tracks";
-import {
-  addToQueue,
-  setPlayback,
-  skipBackward,
-  skipForward,
-} from "@/stores";
+import { Track, trackLink } from "@/features/tracks";
+import { addToQueue, setPlayback, skipBackward, skipForward } from "@/stores";
 import { PlaylistPicker } from "@/features/playlists/components/PlaylistPicker";
 import {
   useAppDispatch,
   useAppNavigate,
   useAppSelector,
   useColorSort,
+  useShare,
 } from "@/hooks";
 
 import { PlayerControls } from "./PlayerControls";
@@ -39,24 +36,161 @@ import { PlayerSlider } from "./PlayerSlider";
 import { LyricsView } from "./LyricsView";
 import { QueueList } from "./QueueList";
 import { useLyrics, useRadio } from "../hooks";
+import { useAudioElement } from "../hooks/useAudioElement";
 import { Video } from ".";
-import { colors } from "@/styles";
-import { SongGradient, mixHex } from "./SongGradient";
+import { colors, glassRing } from "@/styles";
+import { TrackGradient, mixHex } from "./TrackGradient";
+import { ScrollingText } from "./ScrollingText";
+import { SHEET_MS } from "../openPlayer";
+import { clonePill } from "../clonePill";
 import { useMenu } from "@/features/menus/hooks/useMenu";
 import { useNotification } from "@/providers";
 import { SaveTrackButton } from "@/features/tracks/components/SaveTrackButton";
 
 // animated background of the expanded mobile player, switched off for now
-const SHOW_SONG_GRADIENT = true;
+const SHOW_TRACK_GRADIENT = true;
+
+/**
+ * The track's gradient colours (see TrackGradient): base, the cover's dominant colour
+ * sunk towards the app background so text stays readable; waves, its most striking
+ * colours (repeated if the palette is small). Undefined until the palette is loaded,
+ * so the gradient keeps the previous track's colours meanwhile.
+ */
+const useGradientColors = (playing?: Track) => {
+  const { sortColors } = useColorSort(playing?.palette);
+  if (!playing) return undefined;
+
+  const isVideo =
+    parseInt(playing.thumbnails[0].height) /
+      parseInt(playing.thumbnails[0].width) !==
+    1;
+
+  const waves = sortColors(["intensity", "area"]).map((c) => c.hex);
+  const backgroundColor = sortColors(["area"])[0]?.hex;
+  return waves.length
+    ? ([
+        mixHex(backgroundColor, colors.bg, isVideo ? 0.85 : 0.55),
+        waves[0 % waves.length],
+        waves[1 % waves.length],
+        waves[2 % waves.length],
+      ] as [string, string, string, string])
+    : undefined;
+};
+
+/**
+ * The closed player's pill, lifted a little off the tabs: its own blurred glass, with
+ * the glass buttons' rim.
+ */
+// as Apple Music's: 48 tall, a 32px cover
+const MINI_PILL_HEIGHT = 52;
+const MINI_ART = 36;
+const miniPillSx = {
+  mx: 2,
+  height: MINI_PILL_HEIGHT,
+  borderRadius: `${MINI_PILL_HEIGHT / 2}px`,
+  overflow: "hidden",
+  color: "#fff",
+  bgcolor: alpha(lighten(colors.bg, 0.07), 0.72),
+  backdropFilter: "blur(20px) saturate(1.4)",
+  WebkitBackdropFilter: "blur(20px) saturate(1.4)",
+  boxShadow: `0 4px 16px ${alpha("#000", 0.25)}`,
+  // fainter than the buttons' rim: on a shape this large a stronger one reads as an outline
+  "&::before": { ...glassRing(0.6), zIndex: 1 },
+};
+
+/**
+ * How far through the track it is, as a faint line along the pill's bottom edge, end
+ * to end. Drawn with a transform (scaleX), every
+ * frame while the track plays and the pill shows; otherwise when the time jumps.
+ */
+const MiniProgress = ({
+  active,
+  playing,
+}: {
+  active: boolean;
+  playing: boolean;
+}) => {
+  const audio = useAudioElement();
+  const fillRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (!audio) return;
+    let drawn = -1;
+    const paint = () => {
+      const fill = fillRef.current;
+      if (!fill) return;
+      const total = Number.isFinite(audio.duration) ? audio.duration : 0;
+      // the restored track, before it has got back to where it was left
+      const time =
+        audio.dataset.startAt && audio.dataset.startFor === audio.dataset.trackId
+          ? Number(audio.dataset.startAt)
+          : audio.currentTime;
+      const progress = total > 0 ? Math.min(Math.max(time / total, 0), 1) : 0;
+      if (progress === drawn) return;
+      fill.style.transform = `scaleX(${progress})`;
+      drawn = progress;
+    };
+    paint();
+
+    const events = ["timeupdate", "seeked", "durationchange", "emptied", "loadedmetadata"];
+    events.forEach((e) => audio.addEventListener(e, paint));
+    let frame = 0;
+    if (active && playing) {
+      const loop = () => {
+        paint();
+        frame = requestAnimationFrame(loop);
+      };
+      loop();
+    }
+    return () => {
+      events.forEach((e) => audio.removeEventListener(e, paint));
+      cancelAnimationFrame(frame);
+    };
+  }, [audio, active, playing]);
+
+  return (
+    <Box
+      aria-hidden
+      sx={{
+        position: "absolute",
+        // the whole bottom edge (the pill's rounded ends clip it to their curve)
+        left: 0,
+        right: 0,
+        bottom: 0,
+        height: 2,
+        overflow: "hidden",
+        pointerEvents: "none",
+        bgcolor: "rgba(255, 255, 255, .06)",
+      }}
+    >
+      <Box
+        ref={fillRef}
+        sx={{
+          height: "100%",
+          bgcolor: "rgba(255, 255, 255, .3)",
+          transformOrigin: "left",
+          transform: "scaleX(0)",
+        }}
+      />
+    </Box>
+  );
+};
 
 const NotPlaying = (): JSX.Element => {
   return (
-    <Stack direction="row" gap={1.25} py={1} px={2}>
+    <Stack
+      direction="row"
+      alignItems="center"
+      gap={1.25}
+      pl={2.25}
+      pr={1.25}
+      sx={{ ...miniPillSx, position: "relative" }}
+    >
       <FontIcon
         sx={{
-          height: 48,
-          width: 48,
-          minWidth: 48,
+          height: MINI_ART,
+          width: MINI_ART,
+          minWidth: MINI_ART,
 
           display: "flex",
           alignItems: "center",
@@ -64,20 +198,24 @@ const NotPlaying = (): JSX.Element => {
 
           bgcolor: "rgba(255, 255, 255, .08)",
           color: "rgba(255, 255, 255, .40)",
-          borderRadius: 1 / 2,
+          borderRadius: "8px",
+          position: "relative",
+          "&::after": { ...glassRing(0.5), color: "#fff" },
         }}
         icon="fi fi-sr-music-alt"
-        size={20}
+        size={18}
       />
-      <Stack spacing={1.25} justifyContent="center" width="100%" maxWidth={200}>
+      {/* where the title and artist go: neutral, see-through bars, the height of
+          the two lines of text they stand in for */}
+      <Stack spacing={0.75} justifyContent="center" width="100%" maxWidth={200}>
         <Box
           component="span"
           sx={{
             display: "flex",
 
-            height: 14,
-            bgcolor: "rgba(255, 255, 255, .08)",
-            borderRadius: 7,
+            height: 10,
+            bgcolor: alpha("#fff", 0.1),
+            borderRadius: 5,
           }}
         />
         <Box
@@ -87,9 +225,9 @@ const NotPlaying = (): JSX.Element => {
 
             width: "75%",
 
-            height: 14,
-            bgcolor: lighten(colors.bg, 0.1),
-            borderRadius: 7,
+            height: 10,
+            bgcolor: alpha("#fff", 0.06),
+            borderRadius: 5,
           }}
         />
       </Stack>
@@ -102,9 +240,6 @@ const NotPlaying = (): JSX.Element => {
       >
         <IconButton>
           <FontIcon icon="zi-play" size={20} />
-        </IconButton>
-        <IconButton>
-          <FontIcon icon="zi-skip-forward" size={24} />
         </IconButton>
       </Stack>
     </Stack>
@@ -125,8 +260,8 @@ const MiniVideo = ({ active }: { active: boolean }) => {
       const video = document.querySelector<HTMLVideoElement>("#video");
       const ctx = canvas?.getContext("2d");
       if (canvas && ctx) {
-        // a new song's video has no frame yet: show the thumbnail, not the last one
-        if (video && video.readyState >= 2 && video.videoWidth)
+        // until the video shows a picture (see Video), the thumbnail stays
+        if (video?.dataset.picture && video.readyState >= 2 && video.videoWidth)
           ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
         else ctx.clearRect(0, 0, canvas.width, canvas.height);
       }
@@ -164,7 +299,7 @@ const Minimized = ({
   const { queue, activeQueueIndex, isPlaying, loadingAudio, loadingVideo } =
     useAppSelector((state) => state.player);
   const playing = queue[activeQueueIndex];
-  // videos have wide thumbnails; songs square ones
+  // videos have wide thumbnails; audio tracks square ones
   const isVideo =
     !!playing &&
     parseInt(playing.thumbnails[0].height) /
@@ -173,94 +308,269 @@ const Minimized = ({
   // the audio plays, the video is still on its way: the cover pulses
   const videoPending = isVideo && loadingVideo && !loadingAudio;
 
+  // a faint wash of the cover's most striking colour, deepened so the text stays
+  // readable; it keeps the last track's colour until the next palette arrives
+  const { sortColors } = useColorSort(playing?.palette);
+  const accent = sortColors(["intensity", "area"])[0]?.hex;
+  const [hue, setHue] = useState<string>();
+  // the glass rim catches the same colour: a light tint of it, so it still reads as
+  // light on the edge
+  const [rimHue, setRimHue] = useState<string>();
+  useEffect(() => {
+    if (!accent) return;
+    setHue(mixHex(accent, colors.bg, 0.35));
+    setRimHue(mixHex(accent, "#ffffff", 0.45));
+  }, [accent]);
+
+  // --- swiping the pill sideways changes tracks, as the big player's artwork does:
+  // left the next one, right the previous. The whole pill follows the finger; let go,
+  // it leaves that way and a pill with the new track comes in from the other side
+  // (transforms only).
+  const pillRef = useRef<HTMLDivElement>(null);
+  const swipe = useRef<{
+    x: number;
+    y: number;
+    axis: "x" | "y" | null;
+    dx: number;
+    // recent positions, for the speed of the flick on release
+    trail: { x: number; t: number }[];
+  } | null>(null);
+  // a swipe must not also count as tapping the pill (which opens the player)
+  const swipedAt = useRef(0);
+
+  const onTouchStart = (e: React.TouchEvent) => {
+    if (hidden || e.touches.length > 1) return;
+    const { clientX: x, clientY: y } = e.touches[0];
+    swipe.current = { x, y, axis: null, dx: 0, trail: [{ x, t: e.timeStamp }] };
+  };
+
+  const onTouchMove = (e: React.TouchEvent) => {
+    const s = swipe.current;
+    const pill = pillRef.current;
+    if (!s || !pill) return;
+
+    const { clientX, clientY } = e.touches[0];
+    const dx = clientX - s.x;
+    const dy = clientY - s.y;
+    if (!s.axis) {
+      if (Math.hypot(dx, dy) < AXIS_LOCK_PX) return;
+      s.axis = Math.abs(dx) > Math.abs(dy) ? "x" : "y";
+    }
+    if (s.axis === "y") {
+      // swiped up: the player opens (its card grows out of the pill, see BottomBar),
+      // as tapping it does
+      if (dy < 0) {
+        swipe.current = null;
+        swipedAt.current = Date.now();
+        setExpanded(true);
+      }
+      return;
+    }
+
+    // resists past the first or last track
+    const blocked =
+      (dx > 0 && activeQueueIndex === 0) ||
+      (dx < 0 && activeQueueIndex >= queue.length - 1);
+    s.dx = blocked ? dx / 4 : dx;
+    s.trail.push({ x: clientX, t: e.timeStamp });
+    if (s.trail.length > 5) s.trail.shift();
+
+    pill.style.transform = `translateX(${s.dx}px)`;
+  };
+
+  const onTouchEnd = () => {
+    const s = swipe.current;
+    swipe.current = null;
+    const pill = pillRef.current;
+    if (!s || s.axis !== "x" || !pill) return;
+    swipedAt.current = Date.now();
+
+    const first = s.trail[0];
+    const last = s.trail[s.trail.length - 1];
+    const velocity = (last.x - first.x) / Math.max(last.t - first.t, 1); // px/ms
+
+    const dir = s.dx < 0 ? 1 : -1;
+    const available =
+      dir === 1 ? activeQueueIndex < queue.length - 1 : activeQueueIndex > 0;
+    const far = Math.abs(s.dx) > pill.offsetWidth * 0.25;
+    const flicked =
+      Math.abs(velocity) > 0.4 &&
+      Math.abs(s.dx) > 30 &&
+      Math.sign(velocity) === Math.sign(s.dx);
+
+    const at = { transform: `translateX(${s.dx}px)` };
+    pill.style.transform = "";
+    const motion = { duration: 380, easing: SLIDE_EASING };
+
+    if (!(available && (far || flicked))) {
+      // not far enough: back into place
+      pill.animate([at, { transform: "translateX(0px)" }], motion);
+      return;
+    }
+
+    // A still copy of this pill leaves the way it was swiped, while the pill itself,
+    // now showing the new track, comes in from the other side.
+    const offscreen = window.innerWidth;
+    const leaving = clonePill(pill, (copy) => pill.after(copy));
+    leaving
+      .animate([at, { transform: `translateX(${-dir * offscreen}px)` }], {
+        ...motion,
+        fill: "forwards",
+      })
+      .finished.then(() => leaving.remove(), () => leaving.remove());
+    pill.animate(
+      [
+        { transform: `translateX(${dir * offscreen}px)` },
+        { transform: "translateX(0px)" },
+      ],
+      motion,
+    );
+
+    const audio = document.querySelector<HTMLAudioElement>("#audio");
+    // at the start of the track, so going back means the previous track
+    if (audio) audio.currentTime = 0;
+    dispatch(dir === 1 ? skipForward() : skipBackward());
+  };
+
   if (playing)
     return (
       <Stack
         direction="row"
-        py={1}
-        px={2}
+        // the cover sits a little further in from the rounded end than from the top
+        // and bottom
+        pl={2.25}
+        pr={1.25}
         alignItems="center"
-        onClick={() => setExpanded(true)}
+        onClick={() => {
+          if (Date.now() - swipedAt.current > 400) setExpanded(true);
+        }}
+        onTouchStart={onTouchStart}
+        onTouchMove={onTouchMove}
+        onTouchEnd={onTouchEnd}
+        onTouchCancel={onTouchEnd}
+        ref={pillRef}
+        // the open player's card grows out of here and back into it (see BottomBar)
+        data-mini-pill
         sx={{
+          ...miniPillSx,
+          // the rim (glassRing) is drawn in its own colour: the track's, tinted
+          "&::before": {
+            ...miniPillSx["&::before"],
+            color: rimHue ?? "#fff",
+            transition: "color 1.2s ease",
+          },
           position: "absolute",
-          width: hidden ? "0%" : "100%",
-          opacity: hidden && 0,
-          transition: "width .5s, opacity .3s",
-          zIndex: hidden ? -1 : 1,
+          width: "calc(100% - 32px)",
+          zIndex: 1,
+          // The open player's card slides over the pill, which stays as it is: once
+          // covered it is only hidden, so its blur is no longer drawn. (It used to
+          // shrink away, re-laying out and re-blurring it every frame of the slide.)
+          visibility: hidden ? "hidden" : "visible",
+          transition: hidden ? `visibility 0s ${SHEET_MS}ms` : "visibility 0s",
+          // drags on the pill are its own: sideways to change tracks, up to open
+          touchAction: "none",
         }}
       >
         <Box
+          aria-hidden
           sx={{
-            position: "relative",
-            maxHeight: 48,
-            minWidth: 48,
-            width: "fit-content",
-            borderRadius: 1 / 4,
-            overflow: "hidden",
-            animation: videoPending
-              ? "coverPulse 1.6s ease-in-out infinite"
-              : "none",
+            position: "absolute",
+            inset: 0,
+            zIndex: -1,
+            pointerEvents: "none",
+            bgcolor: hue ?? "transparent",
+            // strongest behind the artwork, fading out towards the controls
+            opacity: hue ? 0.22 : 0,
+            maskImage: "linear-gradient(90deg, #000, rgba(0, 0, 0, .35))",
+            WebkitMaskImage: "linear-gradient(90deg, #000, rgba(0, 0, 0, .35))",
+            transition: "background-color 1.2s ease, opacity 1.2s ease",
           }}
-        >
-          {loadingAudio && (
-            <DelayFade
-              in={!!loadingAudio}
-              delay={1000}
-              sx={{
-                position: "absolute",
-                top: 0,
-                left: 0,
-                right: 0,
-                bottom: 0,
-
-                display: "flex",
-                justifyContent: "center",
-                alignItems: "center",
-
-                overflow: "hidden",
-
-                backdropFilter: "brightness(25%)",
-
-                zIndex: 2,
-              }}
-            >
-              <Spinner size={24} />
-            </DelayFade>
-          )}
-          <ProgressiveImage
-            src={playing.thumbnails[0].url}
-            sx={{
-              height: 48,
-            }}
-          />
-          {isVideo && <MiniVideo active={!hidden} />}
-        </Box>
-
+        />
+        <MiniProgress active={!hidden} playing={!!isPlaying} />
+        {/* the cover and title */}
         <Stack
-          justifyContent="center"
-          flexGrow={1}
-          ml={1.5}
-          sx={{
-            position: "relative",
-
-            overflow: "hidden",
-
-            "*": {
-              overflow: "hidden",
-              whiteSpace: "nowrap",
-              textOverflow: "ellipsis",
-            },
-          }}
+          direction="row"
+          alignItems="center"
+          sx={{ flex: 1, minWidth: 0 }}
         >
-          <Typography fontWeight={500}>{playing.title}</Typography>
-          <Typography
-            fontSize={14}
+          <Box
+            // the big artwork flies out of here and back (see BottomBar)
+            data-mini-cover
             sx={{
-              color: "text.secondary",
+              position: "relative",
+              maxHeight: MINI_ART,
+              minWidth: MINI_ART,
+              width: "fit-content",
+              borderRadius: "8px",
+              overflow: "hidden",
+              animation: videoPending
+                ? "coverPulse 1.6s ease-in-out infinite"
+                : "none",
+              // a faint glass rim around the cover, over the picture
+              color: "#fff",
+              "&::after": { ...glassRing(0.5), zIndex: 3 },
             }}
           >
-            <ArtistText artists={playing.artists} />
-          </Typography>
+            {(loadingAudio || videoPending) && (
+              <DelayFade
+                in
+                delay={loadingAudio ? 1000 : 600}
+                sx={{
+                  position: "absolute",
+                  top: 0,
+                  left: 0,
+                  right: 0,
+                  bottom: 0,
+
+                  display: "flex",
+                  justifyContent: "center",
+                  alignItems: "center",
+
+                  overflow: "hidden",
+
+                  // the video's cover keeps pulsing under its spinner, undimmed
+                  backdropFilter: loadingAudio ? "brightness(25%)" : "none",
+
+                  zIndex: 2,
+                }}
+              >
+                <Spinner size={18} />
+              </DelayFade>
+            )}
+            <ProgressiveImage
+              src={playing.thumbnails[0].url}
+              sx={{
+                height: MINI_ART,
+              }}
+            />
+            {isVideo && <MiniVideo active={!hidden} />}
+          </Box>
+
+          <Stack
+            justifyContent="center"
+            flexGrow={1}
+            ml={1.5}
+            sx={{
+              position: "relative",
+              // shrinks to the room left; too long, the lines slide (ScrollingText)
+              minWidth: 0,
+            }}
+          >
+            <Typography fontSize={14} fontWeight={500} lineHeight={1.25}>
+              <ScrollingText>{playing.title}</ScrollingText>
+            </Typography>
+            <Typography
+              fontSize={12}
+              lineHeight={1.25}
+              sx={{
+                color: "text.secondary",
+              }}
+            >
+              <ScrollingText>
+                <ArtistText artists={playing.artists} />
+              </ScrollingText>
+            </Typography>
+          </Stack>
         </Stack>
         <Stack
           direction="row"
@@ -271,45 +581,10 @@ const Minimized = ({
           <IconButton onClick={() => dispatch(setPlayback(!isPlaying))}>
             <FontIcon icon={isPlaying ? "zi-pause" : "zi-play"} size={20} />
           </IconButton>
-          <IconButton onClick={() => dispatch(skipForward())}>
-            <FontIcon icon="zi-skip-forward" size={24} />
-          </IconButton>
         </Stack>
       </Stack>
     );
   else return <NotPlaying />;
-};
-
-const useWindowWidth = () => {
-  const [width, setWidth] = useState(0);
-  useEffect(() => {
-    function updateSize() {
-      setWidth(window.innerWidth);
-    }
-    window.addEventListener("resize", updateSize);
-    updateSize();
-    return () => window.removeEventListener("resize", updateSize);
-  }, []);
-  return width;
-};
-
-const useTextWidth = (text: string, font: string) => {
-  const windowWidth = useWindowWidth();
-
-  const [width, setWidth] = useState(0);
-
-  useEffect(() => {
-    const canvas = document.createElement("canvas");
-
-    const context = canvas.getContext("2d");
-    if (context) {
-      context.font = font;
-      const metrics = context.measureText(text);
-      setWidth(metrics.width);
-    }
-  }, [text, windowWidth]);
-
-  return width;
 };
 
 const OptionsButton = ({
@@ -329,6 +604,7 @@ const OptionsButton = ({
   const buttonRef = useRef<HTMLButtonElement>(null);
 
   const { setNotification } = useNotification();
+  const share = useShare();
 
   const closePlayer = () => setTimeout(() => setExpanded(false), 0);
 
@@ -391,14 +667,14 @@ const OptionsButton = ({
     {
       icon: "zi-share",
       title: "Share",
+      disabled: !track,
       onClick: () => {
-        setNotification({
-          message: "Not implemented",
-          icon: "fi-rr-exclamation",
+        if (!track) return;
+        share({
+          title: `${track.title} · ${ArtistText({ artists: track.artists })}`,
+          url: trackLink(track.id),
+          thumbnail: track.thumbnails[0].url,
         });
-        // if (navigator.share) {
-        //   navigator.share({ url: window.location.href });
-        // }
       },
     },
   ];
@@ -427,11 +703,7 @@ const OptionsButton = ({
         <OptionsList variant="sheet" items={trackOptions} />
       </trackOptionsMenu.Element>
       <PlaylistPicker track={track} menu={playlistMenu} />
-      <IconButton
-        ref={buttonRef}
-        size="large"
-        onClick={trackOptionsMenu.open}
-      >
+      <IconButton ref={buttonRef} size="large" onClick={trackOptionsMenu.open}>
         <FontIcon
           icon="fi-rr-menu-dots-vertical"
           size={22}
@@ -470,32 +742,6 @@ const TrackDetails = ({
   outgoingTextRef: React.RefObject<HTMLDivElement>;
 }) => {
   const navigate = useAppNavigate();
-
-  const titleRef = useRef<HTMLSpanElement>(null);
-
-  const titleWidth = useTextWidth(playing.title, "bold 24px roboto");
-
-  const titleSlider = keyframes`
-  0% {
-    transform: translateX(0px);
-  },
-  35% {
-    transform: translateX(${
-      (titleRef.current?.clientWidth || 0) - titleWidth - 24
-    }px);
-  },
-  45% {
-    transform: translateX(${
-      (titleRef.current?.clientWidth || 0) - titleWidth - 24
-    }px);
-  },
-  80% {
-    transform: translateX(0px);
-  },
-  100% {
-    transform: translateX(0px);
-  }
-  `;
 
   return (
     <Stack
@@ -548,19 +794,10 @@ const TrackDetails = ({
           </div>
         )}
         <div key={playing.id} ref={textRef}>
+          {/* too long, they slide (the row's edges are already faded) */}
           <Typography
             fontWeight={500}
             fontSize={24}
-            ref={titleRef}
-            sx={{
-              whiteSpace: "nowrap",
-              ...(titleWidth > (titleRef.current?.clientWidth || 0) && {
-                animation: `${titleSlider} ${
-                  ((titleRef.current?.clientWidth || 0) - titleWidth - 24) *
-                  -0.06985755607
-                }s linear infinite`,
-              }),
-            }}
             onClick={() => {
               if (playing.album) {
                 navigate(`../album/${playing.album?.id}`);
@@ -568,16 +805,17 @@ const TrackDetails = ({
               }
             }}
           >
-            {playing.title}
+            <ScrollingText fade={false}>{playing.title}</ScrollingText>
           </Typography>
           <Typography
-            noWrap
             sx={{
               opacity: 0.7,
             }}
             onClick={() => setExpanded(false)}
           >
-            <ArtistLink artists={playing.artists} />
+            <ScrollingText fade={false}>
+              <ArtistLink artists={playing.artists} />
+            </ScrollingText>
           </Typography>
         </div>
       </Box>
@@ -642,7 +880,7 @@ const checkPop = keyframes`
 const RADIO_CHECK_MS = 1500;
 
 // Starts the playing track's radio: the track keeps playing, and its radio (a
-// playlist of songs like it) goes on after it; a spinner shows while it is made,
+// playlist of tracks like it) goes on after it; a spinner shows while it is made,
 // then a check pops up briefly once it has started.
 const RadioButton = ({ track }: { track: Track }) => {
   const { startRadio, loading } = useRadio();
@@ -718,11 +956,11 @@ const Player = ({
   const playing = queue[activeQueueIndex];
 
   const { data: lyrics, isInitialLoading: lyricsLoading } = useLyrics(
-    playing?.id
+    playing?.id,
   );
   const hasLyrics = lyrics?.state === "synced" || lyrics?.state === "plain";
-  // While the next song's lyrics load, the lyrics view stays as it is instead of
-  // bringing the artwork back for a moment; a song without lyrics shows its artwork.
+  // While the next track's lyrics load, the lyrics view stays as it is instead of
+  // bringing the artwork back for a moment; a track without lyrics shows its artwork.
   const lyricsOpen = view === "lyrics" && (hasLyrics || lyricsLoading);
   const showLyrics = lyricsOpen && hasLyrics;
   const showQueue = view === "queue";
@@ -769,17 +1007,17 @@ const Player = ({
       setLayout((prev) =>
         prev &&
         (Object.keys(next) as (keyof ArtLayout)[]).every(
-          (key) => Math.abs(prev[key] - next[key]) < 0.5
+          (key) => Math.abs(prev[key] - next[key]) < 0.5,
         )
           ? prev
-          : next
+          : next,
       );
     };
 
     measure();
     const observer = new ResizeObserver(measure);
     [rootRef, areaRef, rowRef].forEach(
-      (ref) => ref.current && observer.observe(ref.current)
+      (ref) => ref.current && observer.observe(ref.current),
     );
     return () => observer.disconnect();
   }, []);
@@ -845,7 +1083,7 @@ const Player = ({
           opacity: small ? 0 : 1,
         },
       ],
-      { ...options, fill: "forwards" }
+      { ...options, fill: "forwards" },
     );
     cardRef.current?.animate(
       [
@@ -855,7 +1093,7 @@ const Player = ({
         },
         { transform: "translateX(0px)", opacity: 1 },
       ],
-      options
+      options,
     );
 
     const key = outgoing.key;
@@ -864,19 +1102,36 @@ const Player = ({
     const textFrom = outgoing.from * TEXT_DRAG_FACTOR;
     outgoingTextRef.current?.animate(
       [
-        { transform: `translateX(${textFrom}px)`, opacity: 1 - Math.min(Math.abs(textFrom) / TEXT_SLIDE_PX, 1) },
-        { transform: `translateX(${-outgoing.dir * TEXT_SLIDE_PX}px)`, opacity: 0, offset: 0.6 },
-        { transform: `translateX(${-outgoing.dir * TEXT_SLIDE_PX}px)`, opacity: 0 },
+        {
+          transform: `translateX(${textFrom}px)`,
+          opacity: 1 - Math.min(Math.abs(textFrom) / TEXT_SLIDE_PX, 1),
+        },
+        {
+          transform: `translateX(${-outgoing.dir * TEXT_SLIDE_PX}px)`,
+          opacity: 0,
+          offset: 0.6,
+        },
+        {
+          transform: `translateX(${-outgoing.dir * TEXT_SLIDE_PX}px)`,
+          opacity: 0,
+        },
       ],
-      { ...options, fill: "forwards" }
+      { ...options, fill: "forwards" },
     );
     textRef.current?.animate(
       [
-        { transform: `translateX(${outgoing.dir * TEXT_SLIDE_PX}px)`, opacity: 0 },
-        { transform: `translateX(${outgoing.dir * TEXT_SLIDE_PX * 0.6}px)`, opacity: 0, offset: 0.2 },
+        {
+          transform: `translateX(${outgoing.dir * TEXT_SLIDE_PX}px)`,
+          opacity: 0,
+        },
+        {
+          transform: `translateX(${outgoing.dir * TEXT_SLIDE_PX * 0.6}px)`,
+          opacity: 0,
+          offset: 0.2,
+        },
         { transform: "translateX(0px)", opacity: 1 },
       ],
-      options
+      options,
     );
 
     if (leaving) leaving.onfinish = done;
@@ -889,7 +1144,7 @@ const Player = ({
       (track) => {
         if (track)
           new Image().src = track.thumbnails[track.thumbnails.length - 1].url;
-      }
+      },
     );
   }, [queue, activeQueueIndex]);
 
@@ -942,7 +1197,7 @@ const Player = ({
       const textX = s.dx * TEXT_DRAG_FACTOR;
       textRef.current.style.transform = `translateX(${textX}px)`;
       textRef.current.style.opacity = String(
-        1 - Math.min(Math.abs(textX) / TEXT_SLIDE_PX, 1)
+        1 - Math.min(Math.abs(textX) / TEXT_SLIDE_PX, 1),
       );
     }
   };
@@ -979,7 +1234,7 @@ const Player = ({
 
     if (available && (far || flicked)) {
       const audio = document.querySelector<HTMLAudioElement>("#audio");
-      // at the start of the song, so going back means the previous track
+      // at the start of the track, so going back means the previous track
       if (audio) audio.currentTime = 0;
       releasedAt.current = s.dx;
       dispatch(dir === 1 ? skipForward() : skipBackward());
@@ -988,8 +1243,11 @@ const Player = ({
 
     // not far enough: back into place
     card.animate(
-      [{ transform: `translateX(${s.dx}px)` }, { transform: "translateX(0px)" }],
-      { duration: 300, easing: SLIDE_EASING }
+      [
+        { transform: `translateX(${s.dx}px)` },
+        { transform: "translateX(0px)" },
+      ],
+      { duration: 300, easing: SLIDE_EASING },
     );
     const textX = s.dx * TEXT_DRAG_FACTOR;
     text?.animate(
@@ -1000,14 +1258,13 @@ const Player = ({
         },
         { transform: "translateX(0px)", opacity: 1 },
       ],
-      { duration: 300, easing: SLIDE_EASING }
+      { duration: 300, easing: SLIDE_EASING },
     );
   };
 
   if (!playing) return;
 
-  // Artwork transform: centred and big, beside the title, or shrunk away while the
-  // player is closed (the original grow-in effect). Always the same function list,
+  // Artwork transform: centred and big, or beside the title. Always the same function list,
   // so the browser can interpolate between any two of them.
   let artTransform = "translate(0px, 0px) scale(1)";
   let artRadius = 20;
@@ -1018,9 +1275,9 @@ const Player = ({
       layout.smallTop - layout.top
     }px) scale(${smallScale})`;
 
-    if (hidden) artTransform = "translate(0px, 0px) scale(0)";
+    // (closed, it stays put: the whole card shrinks into the pill, see BottomBar)
     // music videos play in the art area, so their thumbnail only ever sits small
-    else if (artBeside) {
+    if (artBeside) {
       artTransform = besideTitle;
       // keep the small artwork's corners at 8px despite the scaling
       artRadius = 8 / smallScale;
@@ -1030,7 +1287,8 @@ const Player = ({
     }
   }
   const artVisible = !!layout && (!isVideo || lyricsOpen || showQueue);
-  const smallSpinner = !!loadingAudio && artBeside && artVisible && !hidden;
+  const smallSpinner =
+    (!!loadingAudio || videoPending) && artBeside && artVisible && !hidden;
 
   // Tapping the artwork switches between the player and the last view beside it.
   // The artwork lets touches through to the swipe below it, so the tap is found
@@ -1054,7 +1312,7 @@ const Player = ({
       setView(
         lastSideView.current === "lyrics" && !hasLyrics && !lyricsLoading
           ? "queue"
-          : lastSideView.current
+          : lastSideView.current,
       );
   };
 
@@ -1078,9 +1336,11 @@ const Player = ({
   // the lyrics and the queue fade in once the artwork has mostly moved out of the way
   // A hidden panel is also made invisible once it has faded: the two are stacked,
   // and some browsers (iOS Safari) scroll one under a finger despite pointer-events.
+  // Shown, it inherits (not "visible"): a child marked visible is drawn even inside a
+  // hidden parent, and the closed player's card is hidden (see BottomBar).
   const panelStyle = (shown: boolean): React.CSSProperties => ({
     opacity: shown ? 1 : 0,
-    visibility: shown ? "visible" : "hidden",
+    visibility: shown ? "inherit" : "hidden",
     transition: shown
       ? "opacity .35s ease .2s, visibility 0s"
       : "opacity .2s ease, visibility 0s .2s",
@@ -1120,7 +1380,8 @@ const Player = ({
 
               transform: "translateX(-50%) translateY(-50%)",
 
-              width: "min(100%, 45vh)",
+              // over the artwork, the size it was measured at
+              width: layout ? layout.size : "min(100%, 45vh)",
 
               aspectRatio: "1 / 1",
 
@@ -1136,11 +1397,12 @@ const Player = ({
             }}
           >
             <Spinner />
-            {(playing.duration || "0:00")
-              .split(":")
-              .reduce(function (seconds, v) {
-                return +v + seconds * 60;
-              }, 0) > 1200 && (
+            {(playing.duration || "0:00").split(":").reduce(function (
+              seconds,
+              v,
+            ) {
+              return +v + seconds * 60;
+            }, 0) > 1200 && (
               <>
                 <Typography mt={2} fontWeight={500}>
                   Longer tracks take more time to load
@@ -1192,7 +1454,7 @@ const Player = ({
               overflowY: "auto",
               scrollbarWidth: "none",
               overscrollBehavior: "contain",
-              // full width for the fades; the songs line up with the controls
+              // full width for the fades; the tracks line up with the controls
               mx: -3,
               px: 3,
               mask: "linear-gradient(transparent, #000 5%, #000 88%, transparent)",
@@ -1207,6 +1469,9 @@ const Player = ({
       {/* the album art, positioned over both spots (see the layout above) */}
       {layout && (
         <Box
+          // flown from and to the pill's cover as the player opens and closes (see
+          // BottomBar)
+          data-player-art
           style={{
             left: layout.left,
             top: layout.top,
@@ -1243,6 +1508,9 @@ const Player = ({
             }}
           >
             <img src={artSrc} style={imageStyle} alt="" />
+            {/* a music video keeps playing here while the lyrics or queue are open
+                (the big one is hidden then); its thumbnail shows until it has a picture */}
+            {isVideo && <MiniVideo active={artVisible && !hidden} />}
           </div>
         </Box>
       )}
@@ -1334,37 +1602,15 @@ const Expanded = ({
   const navigate = useAppNavigate();
 
   const { queue, activeQueueIndex, queueSource } = useAppSelector(
-    (state) => state.player
+    (state) => state.player,
   );
   const playing = queue[activeQueueIndex];
 
   const [view, setView] = useState<PlayerView>("player");
 
-  const { sortColors } = useColorSort(playing?.palette);
+  const gradientColors = useGradientColors(playing);
 
   if (!playing) return;
-
-  const isVideo =
-    parseInt(playing.thumbnails[0].height) /
-      parseInt(playing.thumbnails[0].width) !==
-    1;
-
-  const accentColors = sortColors(["intensity", "area"]).map((c) => c.hex);
-  const backgroundColor = sortColors(["area"])[0]?.hex;
-
-  // base: the cover's dominant colour, sunk towards the app background so text stays
-  // readable; waves: its most striking colours (repeated if the palette is small).
-  // While the palette is not loaded yet the gradient keeps the previous song's colours.
-  const waves = accentColors;
-  const gradientColors: [string, string, string, string] | undefined =
-    waves.length
-      ? [
-          mixHex(backgroundColor, colors.bg, isVideo ? 0.85 : 0.55),
-          waves[0 % waves.length],
-          waves[1 % waves.length],
-          waves[2 % waves.length],
-        ]
-      : undefined;
 
   return (
     <Stack
@@ -1373,17 +1619,17 @@ const Expanded = ({
           p: 3,
           height:
             "calc(100vh - env(safe-area-inset-top, 24px) - env(safe-area-inset-bottom, 24px))",
-
+          // In Safari (not the installed app) 100vh is the screen without its toolbar,
+          // so the player ran under it. 100dvh is what is really shown: the artwork,
+          // sized by the space left over (see Player), shrinks to fit. Installed, the
+          // two are the same.
+          "@supports (height: 100dvh)": {
+            height:
+              "calc(100dvh - env(safe-area-inset-top, 24px) - env(safe-area-inset-bottom, 24px))",
+          },
         },
-        hidden
-          ? {
-              opacity: 0,
-              transition: ".3s",
-            }
-          : {
-              opacity: 1,
-              transition: ".7s",
-            },
+        // no fade: the card it sits on slides in and out (see BottomBar), and a
+        // fading full-screen tree would be redrawn every frame of the slide
       ]}
     >
       <Box
@@ -1391,12 +1637,13 @@ const Expanded = ({
           position: "absolute",
           inset: 0,
           zIndex: -1,
-          // a little darker behind a music video, so the frame stands out
-          opacity: isVideo ? 0.45 : 0.55,
+          // behind a music video the middle is black (see Video), so the
+          // gradient only shows above and below it
+          opacity: 0.55,
         }}
       >
-        {SHOW_SONG_GRADIENT && (
-          <SongGradient colors={gradientColors} playing={!hidden} />
+        {SHOW_TRACK_GRADIENT && (
+          <TrackGradient colors={gradientColors} playing={!hidden} />
         )}
       </Box>
       <Stack direction="row" alignItems="center" justifyContent="space-between">
@@ -1420,7 +1667,7 @@ const Expanded = ({
               navigate(
                 `/${queueSource.type}/${queueSource.id}/${
                   queueSource.queryParams || ""
-                }`
+                }`,
               );
             }
           }}
@@ -1453,7 +1700,9 @@ const Expanded = ({
             {queueSource.label || queueSource.type}
           </Typography>
         </Stack>
-        <Box sx={{ flex: "1 1 0", display: "flex", justifyContent: "flex-end" }}>
+        <Box
+          sx={{ flex: "1 1 0", display: "flex", justifyContent: "flex-end" }}
+        >
           <OptionsButton track={playing} setExpanded={setExpanded} />
         </Box>
       </Stack>
@@ -1467,27 +1716,28 @@ const Expanded = ({
   );
 };
 
-export const PlayerBar = ({
-  playerExpandedState,
-}: {
-  playerExpandedState: [boolean, React.Dispatch<React.SetStateAction<boolean>>];
-}): JSX.Element => {
-  const [expanded, setExpanded] = playerExpandedState;
-
-  return (
-    <Box
-      sx={[
-        {
-          height: 64,
-          transition: "height 0s, all .3s",
-        },
-        expanded && {
-          pt: "env(safe-area-inset-top, 24px)",
-        },
-      ]}
-    >
-      <Minimized hidden={expanded} setExpanded={setExpanded} />
-      <Expanded hidden={!expanded} setExpanded={setExpanded} />
-    </Box>
-  );
+type PlayerSheetProps = {
+  expanded: boolean;
+  setExpanded: React.Dispatch<React.SetStateAction<boolean>>;
 };
+
+/** The closed player: the pill above the tabs (see BottomBar). */
+export const PlayerBar = ({
+  expanded,
+  setExpanded,
+}: PlayerSheetProps): JSX.Element => (
+  // the pill, lifted 8px off the tabs
+  <Box sx={{ height: MINI_PILL_HEIGHT + 8 }}>
+    <Minimized hidden={expanded} setExpanded={setExpanded} />
+  </Box>
+);
+
+/** The open player: the contents of the card BottomBar slides over the page. */
+export const PlayerCard = ({
+  expanded,
+  setExpanded,
+}: PlayerSheetProps): JSX.Element => (
+  <Box sx={{ pt: "env(safe-area-inset-top, 24px)" }}>
+    <Expanded hidden={!expanded} setExpanded={setExpanded} />
+  </Box>
+);

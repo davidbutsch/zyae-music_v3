@@ -18,8 +18,8 @@ import { getPlaylist, useAddToPlaylist, useRemoveFromPlaylist } from "../api";
 import { Playlist } from "../types";
 
 /**
- * The drawer for putting a song in, or taking it out of, the user's playlists:
- * Saved Tracks first, then every playlist of theirs they can add songs to.
+ * The drawer for putting a track in, or taking it out of, the user's playlists:
+ * Saved Tracks first, then every playlist of theirs they can add tracks to.
  * Open it with the menu passed in (from useMenu).
  */
 export const PlaylistPicker = ({
@@ -35,7 +35,7 @@ export const PlaylistPicker = ({
 
   return (
     // The drawer is drawn elsewhere on the page, but its clicks still bubble up
-    // through the component tree: they must not reach a song row around it.
+    // through the component tree: they must not reach a track row around it.
     <span onClick={(e) => e.stopPropagation()}>
       <menu.Element
         {...menu.elementProps}
@@ -87,7 +87,7 @@ const PlaylistOptions = ({ track }: { track: Track }) => {
   if (!user)
     return (
       <Typography sx={{ p: 3, opacity: 0.6 }}>
-        Sign in to save songs to playlists
+        Sign in to save tracks to playlists
       </Typography>
     );
 
@@ -129,7 +129,7 @@ const PlaylistOption = ({
 
   return (
     <Button
-      // stays open: songs often go in more than one playlist
+      // stays open: tracks often go in more than one playlist
       onClick={() => {
         if (inPlaylist) remove.mutate(track.id);
         else add.mutate(track);

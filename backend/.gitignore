@@ -7,3 +7,7 @@ dist/
 .venv/
 media/
 tsconfig.tsbuildinfo
+
+# audio analysis models: a local copy, see models/README.md
+models/discogs-effnet/
+models/u2net/

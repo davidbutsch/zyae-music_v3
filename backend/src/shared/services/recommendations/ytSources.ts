@@ -9,7 +9,7 @@ import { ytMusic } from "@/loaders";
 
 /**
  * A track's art at the sizes the player uses (60 for lists, 544 for the full view),
- * as the other queues have it: lists such as related songs only carry 60 and 120.
+ * as the other queues have it: lists such as related tracks only carry 60 and 120.
  * Video stills (not resizable) keep their sizes, largest last.
  */
 export const trackThumbnails = (thumbnails: Thumbnail[]): Thumbnail[] => {
@@ -18,7 +18,15 @@ export const trackThumbnails = (thumbnails: Thumbnail[]): Thumbnail[] => {
   return [...thumbnails].sort((a, b) => Number(a.width) - Number(b.width));
 };
 
-/** A track as ytmusicapi lists it (in a radio, an artist's songs, …), or null if unusable. */
+/** A play count as YouTube Music shows it ("1.2M", "893K", "19"), or undefined. */
+export const parseViews = (views?: string): number | undefined => {
+  const match = /([\d.]+)\s*([KMB]?)/i.exec(views || "");
+  if (!match) return undefined;
+  const unit = { "": 1, K: 1e3, M: 1e6, B: 1e9 }[match[2].toUpperCase()] || 1;
+  return Math.round(parseFloat(match[1]) * unit);
+};
+
+/** A track as ytmusicapi lists it (in a radio, an artist's tracks, …), or null if unusable. */
 export const toTrack = (yt: any): Track | null => {
   if (!yt?.videoId || !yt.title) return null;
 
@@ -42,13 +50,14 @@ export const toTrack = (yt: any): Track | null => {
         : undefined,
     isAvailable: true,
     isExplicit: yt.isExplicit,
+    views: parseViews(yt.views),
   };
 };
 
 const toTracks = (items: any[] = []) =>
   items.map(toTrack).filter((track): track is Track => Boolean(track));
 
-/** A track's radio: similar songs, most similar first. The track itself comes first. */
+/** A track's radio: similar tracks, most similar first. The track itself comes first. */
 export const getRadio = async (
   trackId: string
 ): Promise<{ tracks: Track[]; related?: string }> => {
@@ -60,17 +69,17 @@ export const getRadio = async (
   }
 };
 
-/** The "You might also like" songs for a track (from getRadio's `related`). */
-export const getRelatedSongs = async (browseId: string): Promise<Track[]> => {
+/** The "You might also like" tracks for a track (from getRadio's `related`). */
+export const getRelatedTracks = async (browseId: string): Promise<Track[]> => {
   try {
-    const sections: any[] = await ytMusic.getSongRelated(browseId);
-    const songs = sections.find(
+    const sections: any[] = await ytMusic.getTrackRelated(browseId);
+    const related = sections.find(
       (section) =>
         Array.isArray(section.contents) &&
         section.contents[0]?.videoId &&
         !/performance/i.test(section.title || "")
     );
-    return toTracks(songs?.contents);
+    return toTracks(related?.contents);
   } catch {
     return [];
   }
@@ -81,7 +90,7 @@ export type ArtistInfo = {
   name: string;
   /** their picture (YouTube Music's are wide banners), largest last; may be empty */
   thumbnails: Thumbnail[];
-  songs: Track[];
+  tracks: Track[];
   related: { id: string; name: string; thumbnails: Thumbnail[] }[];
   /** albums and singles, newest first as YouTube Music lists them */
   releases: {
@@ -117,7 +126,7 @@ export const getArtistInfo = async (
       thumbnails: [...(artist.thumbnails || [])].sort(
         (a: Thumbnail, b: Thumbnail) => Number(a.width) - Number(b.width)
       ),
-      songs: toTracks(artist.songs?.results),
+      tracks: toTracks(artist.songs?.results),
       related: (artist.related?.results || [])
         .filter((related: any) => related.browseId)
         .map((related: any) => ({
@@ -147,18 +156,13 @@ export const getAlbumArtists = async (
 };
 
 /**
- * A release's (album's or single's) songs, most played first, with the release's art
- * (YouTube Music lists album songs without their own).
+ * A release's (album's or single's) tracks, most played first, with the release's art
+ * (YouTube Music lists album tracks without their own).
  */
 export const getReleaseTracks = async (albumId: string): Promise<Track[]> => {
   try {
     const album = await ytMusic.getAlbum(albumId);
-    const plays = (views?: string) => {
-      const match = /([\d.]+)\s*([KMB]?)/i.exec(views || "");
-      if (!match) return 0;
-      const unit = { "": 1, K: 1e3, M: 1e6, B: 1e9 }[match[2].toUpperCase()] || 1;
-      return parseFloat(match[1]) * unit;
-    };
+    const plays = (views?: string) => parseViews(views) || 0;
     return [...(album.tracks || [])]
       .filter((track: any) => track.isAvailable !== false)
       .sort((a: any, b: any) => plays(b.views) - plays(a.views))
@@ -189,4 +193,35 @@ export const coverThumbnails = (tracks: Track[]): Thumbnail[] | undefined => {
     .map((track) => track.thumbnails[0])
     .find((thumbnail) => /googleusercontent\.com\/.*=w\d+-h\d+/.test(thumbnail.url));
   return art ? [getThumbnail(art, 226), getThumbnail(art, 544)] : undefined;
+};
+
+/**
+ * The track with what it was missing filled in from YouTube Music: a track saved
+ * before the player had loaded its details (from a card that lists only a title
+ * and artists) would be stored without its album, or its artists' links. Returns
+ * the track itself when it already has them, or when the lookup fails.
+ */
+export const completeTrack = async <T extends Track>(track: T): Promise<T> => {
+  const complete = (t: Track) =>
+    !!t.album?.id && !!t.duration && t.artists.every((artist) => artist.id);
+  if (complete(track)) return track;
+
+  try {
+    const watch = await ytMusic.getWatchlist(track.id);
+    const items: any[] = watch?.tracks || [];
+    const found = toTrack(items.find((item) => item?.videoId == track.id));
+    if (!found) return track;
+
+    return {
+      ...track,
+      album: track.album?.id ? track.album : found.album,
+      duration: track.duration || found.duration,
+      artists: track.artists.every((artist) => artist.id)
+        ? track.artists
+        : found.artists,
+      isExplicit: track.isExplicit ?? found.isExplicit,
+    };
+  } catch {
+    return track;
+  }
 };

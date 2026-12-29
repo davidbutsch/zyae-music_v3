@@ -76,6 +76,9 @@ const MobileSuggestions = ({
   );
 };
 
+// the search tab's nav button focuses this input when tapped on the search page
+export const SEARCH_PAGE_INPUT_ID = "search-page-input";
+
 const SearchPageHeader = (
   props: Omit<MobileSearchHeaderProps, "searchOptions">
 ) => {
@@ -85,6 +88,7 @@ const SearchPageHeader = (
     <MobileSearchHeader
       headerOptions={headerOptions || {}}
       basicOptions={basicOptions}
+      inputId={SEARCH_PAGE_INPUT_ID}
       searchOptions={{
         filters: ["top", "tracks", "videos", "artists", "albums", "playlists"],
       }}

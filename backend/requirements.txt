@@ -5,3 +5,7 @@ ytmusicapi==1.12.4
 yt-dlp[default]
 # JavaScript runtime yt-dlp needs to download from YouTube
 deno
+# Discogs-EffNet audio analysis (src/shared/services/audioAnalysis/analyze.py): Essentia has
+# no arm64 wheels, so the model's ONNX export runs on onnxruntime and numpy does the input
+numpy
+onnxruntime

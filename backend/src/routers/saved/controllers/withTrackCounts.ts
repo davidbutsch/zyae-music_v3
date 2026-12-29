@@ -3,8 +3,8 @@ import { PlaylistModel } from "@/models";
 import { Types } from "mongoose";
 
 /**
- * Adds how many songs each of the user's own playlists has, counted now (they
- * change as songs are added). Saved YouTube playlists keep the count they were
+ * Adds how many tracks each of the user's own playlists has, counted now (they
+ * change as tracks are added). Saved YouTube playlists keep the count they were
  * saved with.
  */
 export const withTrackCounts = async (

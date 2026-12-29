@@ -1,1 +1,1 @@
-export * from "./ExplorePage";
+export * from "./ChartsPage";

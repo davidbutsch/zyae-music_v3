@@ -1,7 +1,8 @@
-import { Button, Grid, Typography, alpha, lighten } from "@mui/material";
+import { Box, Button, Grid, alpha } from "@mui/material";
 import { useLocation, useNavigate } from "react-router-dom";
 
 import { FontIcon } from "@/components";
+import { SEARCH_PAGE_INPUT_ID } from "@/features/search/components/MobileSearchPage";
 import { colors } from "@/styles";
 import { useEffect, useState } from "react";
 
@@ -18,11 +19,11 @@ export const NavBar = ({ hidden }: { hidden: boolean }): JSX.Element => {
       original: "/",
     },
     {
-      category: "explore",
-      icon: "fi-rs-apps",
-      activeIcon: "fi-ss-apps",
-      to: "/explore",
-      original: "/explore",
+      category: "charts",
+      icon: "fi-rr-chart-simple",
+      activeIcon: "fi-sr-chart-simple",
+      to: "/charts",
+      original: "/charts",
     },
     {
       category: "saved",
@@ -66,14 +67,52 @@ export const NavBar = ({ hidden }: { hidden: boolean }): JSX.Element => {
       container
       sx={[
         {
-          py: 1,
+          py: 0.75,
+          // icons only, spread evenly across the middle four fifths of the bar
+          width: "80%",
+          maxWidth: 360,
+          mx: "auto",
+          position: "relative",
           maxHeight: hidden ? "0px" : "200px",
-          borderTop: `solid 1px ${alpha(lighten(colors.bg, 0.16), 0.24)}`,
           opacity: hidden ? 0 : 1,
           transition: ".3s",
         },
       ]}
     >
+      {/* the selected tab's pill: one for the bar, sliding (transform only) to
+          whichever tab is chosen */}
+      <Box
+        aria-hidden
+        sx={{
+          position: "absolute",
+          top: 0,
+          bottom: 0,
+          left: 0,
+          width: "25%",
+          display: "flex",
+          alignItems: "center",
+          justifyContent: "center",
+          pointerEvents: "none",
+          transform: `translateX(${Math.max(
+            routes.findIndex((route) => route.category == activeRoute),
+            0
+          ) * 100}%)`,
+          transition: "transform .35s cubic-bezier(.32,.72,0,1)",
+        }}
+      >
+        <Box
+          sx={{
+            // a capsule wider than it is tall, around the icon
+            width: 68,
+            height: 44,
+            borderRadius: 999,
+            bgcolor: alpha("#fff", 0.1),
+            // frosted, like the mini player above it
+            backdropFilter: "blur(20px) saturate(1.4)",
+            WebkitBackdropFilter: "blur(20px) saturate(1.4)",
+          }}
+        />
+      </Box>
       {routes.map((route) => {
         const active = activeRoute == route.category;
         return (
@@ -82,12 +121,10 @@ export const NavBar = ({ hidden }: { hidden: boolean }): JSX.Element => {
               sx={{
                 width: "100%",
 
-                gap: 0.75,
-
                 textTransform: "none",
 
-                flexDirection: "column",
-                height: "fit-content",
+                height: 44,
+                minWidth: 0,
 
                 opacity: active ? 1 : 0.5,
                 // color: active ? "primary.main" : "inherit",
@@ -104,6 +141,12 @@ export const NavBar = ({ hidden }: { hidden: boolean }): JSX.Element => {
               }}
               onClick={() => {
                 if (active) {
+                  // tapping search again on the search page opens its search bar;
+                  // focus now, inside the tap, or iOS will not raise the keyboard
+                  if (route.category == "search")
+                    document
+                      .getElementById(SEARCH_PAGE_INPUT_ID)
+                      ?.focus();
                   navigate(route.original);
                   setRoutes((prev) => {
                     const i = prev.findIndex(
@@ -131,19 +174,12 @@ export const NavBar = ({ hidden }: { hidden: boolean }): JSX.Element => {
                 }
               }}
               disableRipple
+              aria-label={route.category}
             >
               <FontIcon
                 icon={active ? route.activeIcon : route.icon}
-                size={20}
+                size={22}
               />
-              <Typography
-                variant="subtitle2"
-                fontSize={11}
-                color={active ? "inherit" : "text.secondary"}
-                textTransform="capitalize"
-              >
-                {route.category}
-              </Typography>
             </Button>
           </Grid>
         );

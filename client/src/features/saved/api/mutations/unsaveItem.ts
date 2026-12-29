@@ -2,6 +2,7 @@ import { axios, queryClient } from "@/libs/";
 
 import { GenericCard } from "@/types";
 import { useMutation } from "@tanstack/react-query";
+import { useRequireAuth } from "@/features/auth/hooks";
 import { useNotification } from "@/providers";
 
 export const unsaveItem = (itemId?: string): Promise<GenericCard[]> =>
@@ -9,8 +10,9 @@ export const unsaveItem = (itemId?: string): Promise<GenericCard[]> =>
 
 export const useUnsaveItem = () => {
   const { setNotification } = useNotification();
+  const { requireAuth } = useRequireAuth();
 
-  return useMutation({
+  const mutation = useMutation({
     onMutate: async (itemId?: string) => {
       await queryClient.cancelQueries(["saved"]);
 
@@ -21,10 +23,14 @@ export const useUnsaveItem = () => {
         oldSaved?.filter((saved) => saved.id !== itemId)
       );
 
+      const item = oldSaved?.find((saved) => saved.id == itemId);
       setNotification({
-        message: `Removed from saved`,
-        thumbnail: oldSaved?.find((saved) => saved.id == itemId)?.thumbnails[0]
-          .url,
+        // a genre is followed, not saved
+        message:
+          item?.type == "genre"
+            ? `Unfollowed ${item.title}`
+            : `Removed from saved`,
+        thumbnail: item?.thumbnails[0].url,
       });
 
       return { oldSaved };
@@ -38,4 +44,7 @@ export const useUnsaveItem = () => {
     },
     mutationFn: (itemId) => unsaveItem(itemId),
   });
+
+  // signed out, it asks to log in instead
+  return { ...mutation, mutate: requireAuth(mutation.mutate) };
 };

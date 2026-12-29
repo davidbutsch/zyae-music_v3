@@ -1,0 +1,31 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="544" height="544" viewBox="0 0 544 544"><defs>
+  <radialGradient id="glow" cx="0.32" cy="0.8" r="0.55">
+    <stop offset="0" stop-color="#1f7f74" stop-opacity="0.95"/>
+    <stop offset="0.55" stop-color="#1a5a63" stop-opacity="0.45"/>
+    <stop offset="1" stop-color="#1a5a63" stop-opacity="0"/>
+  </radialGradient>
+  <radialGradient id="corner" cx="0.02" cy="0.98" r="0.32">
+    <stop offset="0" stop-color="#053a3a"/>
+    <stop offset="1" stop-color="#053a3a" stop-opacity="0"/>
+  </radialGradient>
+  <radialGradient id="left" cx="1" cy="0.5" r="0.75">
+    <stop offset="0" stop-color="#2c4a72" stop-opacity="0.9"/>
+    <stop offset="1" stop-color="#2c4a72" stop-opacity="0"/>
+  </radialGradient>
+  <radialGradient id="core" cx="0.52" cy="0.36" r="0.42">
+    <stop offset="0" stop-color="#0b1a36"/>
+    <stop offset="1" stop-color="#0b1a36" stop-opacity="0"/>
+  </radialGradient>
+  <linearGradient id="ig" gradientUnits="userSpaceOnUse" x1="180" y1="380" x2="370" y2="165">
+    <stop offset="0" stop-color="#2fd39a"/>
+    <stop offset="1" stop-color="#8fd0e6"/>
+  </linearGradient>
+</defs>
+<rect width="544" height="544" fill="#13213f"/>
+<rect width="544" height="544" fill="url(#left)"/>
+<rect width="544" height="544" fill="url(#glow)"/>
+<rect width="544" height="544" fill="url(#corner)"/>
+<rect width="544" height="544" fill="url(#core)"/>
+<g fill="none" stroke="url(#ig)" stroke-width="34" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M272 172 V296 M218 244 L272 298 L326 244"/>
+    <path d="M182 300 V338 Q182 364 208 364 H336 Q362 364 362 338 V300"/></g></svg>

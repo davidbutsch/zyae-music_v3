@@ -5,7 +5,7 @@ import { updateTracksCover } from "@/shared";
 
 /**
  * Once, at start: playlists users made before covers were drawn on the server get
- * theirs (earlier the client drew a grid from their songs). Saved Tracks keeps its own.
+ * theirs (earlier the client drew a grid from their tracks). Saved Tracks keeps its own.
  */
 export const backfillPlaylistCovers = async () => {
   try {

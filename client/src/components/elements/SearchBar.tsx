@@ -91,6 +91,7 @@ type BasicSearchBarProps = {
   setExpanded: React.Dispatch<React.SetStateAction<boolean>>;
   onSubmit?: (e: FormEvent<HTMLFormElement>, query: string) => any;
   onCancel?: () => any;
+  inputId?: string;
   sx?: SxProps;
 };
 
@@ -102,6 +103,7 @@ export const BasicSearchBar = ({
   setExpanded,
   onSubmit,
   onCancel,
+  inputId,
   sx,
 }: BasicSearchBarProps) => {
   const inputRef = useRef<HTMLInputElement>(null);
@@ -145,6 +147,7 @@ export const BasicSearchBar = ({
             type="text"
             placeholder={placeholder}
             ref={inputRef}
+            id={inputId}
             autoComplete="off"
             autoCorrect="off"
             autoCapitalize="off"

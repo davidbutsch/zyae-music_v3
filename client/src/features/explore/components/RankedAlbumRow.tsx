@@ -2,13 +2,21 @@ import { Box, Stack, Typography, useMediaQuery } from "@mui/material";
 import { FontIcon, ProgressiveImage, ShyParent } from "@/components";
 import { colors, theme } from "@/styles";
 
-import { AlbumRowProps } from "./ExplorePage";
+import { TopAlbum } from "../types";
 import { useAppNavigate } from "@/hooks";
 
-export const RankedAlbumRow = ({ album }: AlbumRowProps) => {
+/** how the album moved on the chart since it was last ranked */
+const TREND = {
+  up: { icon: "fi fi-rr-caret-up", color: colors.primary, label: "Up" },
+  down: { icon: "fi fi-rr-caret-down", color: colors.error, label: "Down" },
+  neutral: { icon: "fi fi-rr-minus-small", color: "text.disabled", label: "No change" },
+};
+
+export const RankedAlbumRow = ({ album }: { album: TopAlbum }) => {
   const xs = useMediaQuery(theme.breakpoints.only("xs"));
 
   const navigate = useAppNavigate();
+  const trend = TREND[album.trend] || TREND.neutral;
 
   return (
     <ShyParent
@@ -25,6 +33,7 @@ export const RankedAlbumRow = ({ album }: AlbumRowProps) => {
         direction="row"
         alignItems="center"
         sx={{
+          cursor: "pointer",
           ...(xs
             ? {
                 "&:active": {
@@ -41,18 +50,26 @@ export const RankedAlbumRow = ({ album }: AlbumRowProps) => {
           transition: ".3s",
         }}
       >
+        <Typography
+          align="center"
+          fontWeight={500}
+          fontSize={14}
+          color="text.secondary"
+          sx={{ width: 24, mr: 1, flexShrink: 0 }}
+        >
+          {album.rank}
+        </Typography>
         <ProgressiveImage
           src={album.thumbnails[0].url}
           sx={{
             height: { xs: 56, sm: 64 },
+            minWidth: { xs: 56, sm: 64 },
             borderRadius: 1 / 2,
           }}
         />
         <Box
           ml={1.5}
           sx={{
-            cursor: "pointer",
-
             overflow: "hidden",
             "& p, h6": {
               overflow: "hidden",
@@ -67,24 +84,13 @@ export const RankedAlbumRow = ({ album }: AlbumRowProps) => {
           </Typography>
         </Box>
 
-        <Typography
-          fontSize={12}
-          sx={{
-            ml: "auto",
-            mr: 1,
-            color: album.trend == "up" ? colors.primary : colors.error,
-          }}
-        >
-          {album.trend == "up" ? "+1" : "-1"}
-        </Typography>
         <FontIcon
-          icon={
-            album.trend == "up"
-              ? "fi fi-rr-angle-small-up"
-              : "fi fi-rr-angle-small-down"
-          }
-          size={24}
-          color={album.trend == "up" ? colors.primary : colors.error}
+          icon={trend.icon}
+          size={20}
+          color={trend.color}
+          aria-label={trend.label}
+          title={trend.label}
+          sx={{ ml: "auto", pl: 1.5, mr: 1, flexShrink: 0 }}
         />
       </Stack>
     </ShyParent>
